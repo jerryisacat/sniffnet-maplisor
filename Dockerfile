@@ -1,10 +1,11 @@
 FROM rust:1.99.1-slim-bookworm AS builder
 
 # Install build dependencies for both X11 and Wayland
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     libpcap-dev \
     libasound2-dev \
     libfontconfig1-dev \
+    libwebkit2gtk-4.1-dev \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
@@ -17,10 +18,13 @@ RUN cargo build --locked --release
 FROM debian:bookworm-slim
 
 # Install runtime dependencies for both X11 and Wayland
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     libpcap0.8 \
     libasound2 \
     libfontconfig1 \
+    libxkbcommon-x11-0 \
+    libwebkit2gtk-4.1-0 \
+    fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/src/sniffnet/target/release/sniffnet /usr/local/bin/sniffnet
