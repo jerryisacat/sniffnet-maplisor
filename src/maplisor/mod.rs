@@ -43,6 +43,26 @@ struct Dashboard {
 }
 
 pub fn run(conf: Conf, args: &Args) -> Result<(), Box<dyn Error>> {
+    #[cfg(target_os = "linux")]
+    if let Some(dir) = &args.ui.web_dir {
+        let adapter = args.adapter().ok_or("Missing network adapter")?;
+        let mut capture = Capture::start(conf, Source::Adapter(adapter.to_owned()))?;
+        let target = dir.join("snapshot.json");
+        let staging = dir.join("snapshot.tmp");
+        loop {
+            // Both paths are inside a private, single-writer directory on tmpfs.
+            // Readers see one complete frame even while the next is being written.
+            std::fs::write(&staging, serde_json::to_vec(&capture.snapshot())?)?;
+            std::fs::rename(&staging, &target)?;
+            loop {
+                let delay = capture.poll_delay_ms().ok_or("Capture stopped")?;
+                std::thread::sleep(Duration::from_millis(delay));
+                if capture.poll()? {
+                    break;
+                }
+            }
+        }
+    }
     let initial = args
         .ui
         .pcap

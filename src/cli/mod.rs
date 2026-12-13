@@ -48,6 +48,10 @@ pub(crate) struct InterfaceArgs {
         value_name = "FILE"
     )]
     pub pcap: Option<String>,
+    /// Publish live snapshots in a private runtime directory instead of opening a window
+    #[cfg(target_os = "linux")]
+    #[arg(long, requires = "adapter", conflicts_with_all = ["classic", "pcap"])]
+    pub web_dir: Option<std::path::PathBuf>,
 }
 
 impl Args {
@@ -188,6 +192,11 @@ mod tests {
                 !Args::try_parse_from(["sniffnet", "--classic", "--adapter", "eth0"])?
                     .use_maplisor()
             );
+            let headless = ["sniffnet", "--web-dir", "run"];
+            assert!(Args::try_parse_from(headless).is_err());
+            let live = headless.into_iter().chain(["--adapter", "ens3"]);
+            assert!(Args::try_parse_from(live.clone())?.use_maplisor());
+            assert!(Args::try_parse_from(live.chain(["--classic"])).is_err());
             assert!(Args::try_parse_from(["sniffnet", "--classic", "--maplisor"]).is_err());
             assert!(
                 Args::try_parse_from(["sniffnet", "--classic", "--pcap", "test.pcap"]).is_err()

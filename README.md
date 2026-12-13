@@ -1,5 +1,22 @@
 # Maplisor
 
+## Linux 原生 Web 监测（可选）
+
+Web 版不启动 GTK、WebKit 或远程桌面；仍需下文列出的编译依赖。网页复用 `src/maplisor/ui`，浏览器本地绘图，每秒取一次当前快照。桌面入口不变。构建后分别运行：
+
+```sh
+# 采集进程：使用专用账号和 CAP_NET_RAW；替换为真实接口名。
+# 预先创建仅采集端可写的私有目录，建议使用 tmpfs。Web 账号只需组读权限。
+umask 027
+./target/release/sniffnet --adapter ens3 --web-dir /run/maplisor-feed
+
+# 独立低权限进程：Python 3.11+，aiohttp 3.9+ (<4)。密码文件预置至少 16 位随机 ASCII 字符。
+python3 web/server.py --web-dir /run/maplisor-feed --password-file /path/to/private/password --port 6080 --locate
+```
+
+只监听 `127.0.0.1`，用户名 `maplisor`。请通过受限网络 HTTPS 反向代理访问，不要公开快照目录。所有页面和 API 均需认证。快照包含地址，固定文件原子替换，不存储原始数据包。网页暂停只冻结当前标签页，不影响其他用户；网卡由服务端指定，网页不能打开服务器文件。`--locate` 可选：服务端启动后及每六小时向 `ipinfo.io/json` 查询自身公网出口的近似城市与坐标，不提交连接列表。失败时保留上次结果并重试，首次失败显示未定位，可手动选地区。测试：`python3 -B -m unittest discover -s web`。
+
+
 Maplisor 是 Sniffnet 的地图版桌面前端，用来查看应用正在与哪些国家或地区通信，以及每秒收发了多少数据。
 
 本仓库继承自 [GyulyVGC/sniffnet](https://github.com/GyulyVGC/sniffnet)，不是上游官方发行版。应用代码仅对前端做了定制，包括桌面窗口、地图、图表及其数据适配层。抓包、协议解析、应用识别和流量统计沿用 Sniffnet 的原有实现。

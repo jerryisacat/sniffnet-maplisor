@@ -13,6 +13,18 @@ const sphereDots=[];
 for(let lat=-79;lat<=82;lat+=.68){const cosine=Math.cos(lat*radians);for(let lon=-180;lon<180;lon+=.68/cosine){if(isLand(lon,lat))sphereDots.push([Math.sin(lon*radians)*cosine,Math.cos(lon*radians)*cosine,Math.sin(lat*radians)])}}
 let width=0,height=0,scale=1,radius=0,globeView=false,baseY=0,baseHeight=0;
 let trails=[],nodes=[],frame=0,lastFrame=0,elapsed=0,drag=null,hover='';
+function baseCoords(){
+ return regions[state.origin] || window.liveView?.origin?.coords;
+}
+function baseName(){
+ if(state.privacy)return '本机';
+ if(state.origin)return cityName(state.origin)+' · 本机';
+ const location=window.liveView?.origin;
+ if(!location)return window.liveView?'本机 · 未定位':'本机 · 示意';
+ const country=cityName(location.country);
+ const city=location.city;
+ return (city && city!==country && location.country!=='SG'?escapeHtml(city):country)+' · 本机';
+}
 function projection(lon,lat){
  if(globeView){const angle=(lon-state.longitude)*radians,latitude=lat*radians,tilt=state.latitude*radians;
   const across=Math.sin(angle)*Math.cos(latitude),depth=Math.cos(angle)*Math.cos(latitude);
@@ -110,7 +122,7 @@ function buildMap(){const canvas=get('map');if(!canvas)return;
  }
  const context=sky.getContext('2d');context.setTransform(scale,0,0,scale,0,0);context.save();ocean(context);continents(context);context.restore();
  trails=[];nodes=[];
- const rows=mapData(),origin=projection(...(regions[state.origin]||[164,16]));
+ const rows=mapData(),origin=projection(...(baseCoords()||[164,16]));
  const groups=groupBy(rows,'region');
  let index=0;
  for(const [city,group] of groups){
@@ -119,7 +131,7 @@ function buildMap(){const canvas=get('map');if(!canvas)return;
   const side=lon<0?'west':'east';
   const target=projection(lon,lat);if(target[2]<=0)continue;
   const color=primaryIncoming(group)?downColor:upColor;
-  if(city===state.origin){target[0]+=Math.min(width*.08,70);target[1]-=30}
+  if(city===(state.origin||window.liveView?.origin?.country)){target[0]+=Math.min(width*.08,70);target[1]-=30}
   if(origin[2]>0)addRoute(context,origin,target,city,group,index++);
   nodes.push({city,point:target,color,side,group});
  }
@@ -127,7 +139,7 @@ function buildMap(){const canvas=get('map');if(!canvas)return;
  const labels=[];const zones=[];
  for(const node of [...nodes].reverse()){
   const {city,point,color,side,base,group}=node;mark(context,node);
-  const label=base?(state.origin&&!state.privacy?cityName(state.origin)+' · 本机':'本机 · 示意'):cityName(city);
+  const label=base?baseName():cityName(city);
   const span=label.length*(width<830?11:13)+(base?30:2);
   const [across,level]=point;
   const offsets={west:[-29-span/2,0],east:[29+span/2,0],south:[0,27],north:[0,-27],base:[0,35]};
@@ -167,7 +179,7 @@ function animate(stamp){if(!get('map')||state.paused||state.finished||!state.mot
 }
 function restartAnimation(){cancelAnimationFrame(frame);lastFrame=performance.now();frame=requestAnimationFrame(animate)}
 function resetMap(){
- const [longitude,latitude]=regions[state.origin]||[162,20];
+ const [longitude,latitude]=baseCoords()||[162,20];
  Object.assign(state,{zoom:1,panX:0,panY:0,longitude,latitude});
  buildMap();
 }

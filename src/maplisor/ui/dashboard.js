@@ -205,12 +205,16 @@ function toggleSetting(key,button) {
 }
 function locationSelect(id) {
   const options=Object.keys(regions).sort((first,second)=>cityName(first).localeCompare(cityName(second),'zh-CN'));
-  return `<select id="${id}" aria-label="本机位置" onchange="state.origin=this.value;resetMap()"><option value="">仅示意位置</option>${options.map(code=>`<option value="${code}" ${state.origin===code?'selected':''}>${cityName(code)} · ${code}</option>`).join('')}</select>`;
+  return `<select id="${id}" aria-label="本机位置" onchange="state.origin=this.value;resetMap()"><option value="">${window.liveView?'自动 · 服务器公网 IP':'仅示意位置'}</option>${options.map(code=>`<option value="${code}" ${state.origin===code?'selected':''}>${cityName(code)} · ${code}</option>`).join('')}</select>`;
 }
 function showInfo(type) {
   if(type==='settings'){
     const setting=(key,label)=>item(label,`<button role="switch" aria-label="${label}" aria-checked="${state[key]}" class="switch ${state[key]?'on':''}" onclick="toggleSetting('${key}',this)"><i></i></button>`);
     drawer('显示设置',`${setting('motion','流动光轨')}${setting('labels','地区名称')}${item('本机位置',locationSelect('position'))}<button class="btn" onclick="resetMap();closeDrawer()">复位地图</button>`);
+  }else if(type==='location' && window.liveView){
+    const origin=window.liveView.origin;
+    const info=origin?`${privateText(origin.ip)} · ${escapeHtml(origin.city)} · ${cityName(origin.country)}`:'未定位';
+    drawer('数据源与位置',`${item('数据源',privateText(snapshot.source))}${item('服务器出口',info)}${item('本机位置',locationSelect('position'))}<p>自动位置按服务器公网 IP 估算，不是浏览器的位置。连线并非实际路由。暂停仅影响本页显示。</p>`);
   }else if(type==='location'){
     drawer('数据源与位置',`${item('数据源',privateText(snapshot.source))}${item('本机位置',locationSelect('position'))}<p>本机默认为示意点，可手动选择地区。远端使用本地 IP 数据库估算，弧线不代表实际路由。</p><button class="btn" onclick="send('stop')">停止并切换数据源</button>`);
   }else drawer('关于 Maplisor',`<div class="article"><p>速率按每秒流量统计。每条单向连接自最后一次出现起保留 60 秒。静止的线表示本秒没有流量。</p><p>本地和未知位置的连接仍计入列表。隐藏地址只遮挡文字，不改变地图位置。</p><p>文件视图显示抓包末尾的 60 秒，速率取最后一个采集秒。文件不包含应用名称。</p><div class="mono">Map · Natural Earth<br>Network · Sniffnet<br>IP geolocation by MaxMind</div></div>`);
@@ -224,13 +228,15 @@ function updateBar() {
     <button class="network" title="数据源与位置" onclick="showInfo('location')">${icon(snapshot.offline?'pulse':'wifi',17)}<span class="truncate">${privateText(snapshot.source)}</span></button>
     <span class="sep"></span>${action(state.privacy?'hidden':'eye',state.privacy?'显示地址':'隐藏地址文字','togglePrivacy()',state.privacy)}
     ${state.finished?'':`<button class="run" onclick="send('pause')">${icon(state.paused?'play':'pause',14)}${state.paused?'继续':'暂停'}</button>`}
-    <button class="btn small" onclick="send('stop')">${state.finished?'切换来源':'停止'}</button>`;
+    ${window.liveView?'':`<button class="btn small" onclick="send('stop')">${state.finished?'切换来源':'停止'}</button>`}`;
 }
 function togglePrivacy(){state.privacy=!state.privacy;state.query='';render()}
 function go(page,filter='',city='',query='') {
   if(!snapshot)return;
   closeDrawer();
   Object.assign(state,{page,filter,city,query,protocol:'',sort:'total',asc:false,offset:0,mode:'all',globe:false,zoom:1,panX:0,panY:0,longitude:162,latitude:20});
+  const coords=baseCoords();
+  if(coords)[state.longitude,state.latitude]=coords;
   get('page').scrollTop=0;
   render();
 }
