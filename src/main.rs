@@ -30,6 +30,8 @@ mod chart;
 mod cli;
 mod countries;
 mod gui;
+#[cfg(target_os = "macos")]
+mod maplisor;
 mod mmdb;
 mod networking;
 mod notifications;
@@ -58,6 +60,16 @@ pub fn main() -> iced::Result {
 
     let conf = CONF.clone();
     let args = cli::Args::handle();
+
+    #[cfg(target_os = "macos")]
+    if args.maplisor {
+        #[allow(clippy::print_stderr)]
+        if let Err(error) = maplisor::run(conf, &args) {
+            eprintln!("Maplisor: {error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
 
     #[cfg(debug_assertions)]
     {

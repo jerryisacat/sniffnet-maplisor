@@ -4,6 +4,7 @@ use crate::gui::pages::types::settings_page::SettingsPage;
 use crate::gui::styles::types::gradient_type::GradientType;
 use crate::gui::types::favorite::FavoriteKey;
 use crate::gui::types::update_status::UpdateStatus;
+use crate::networking::capture::BackendTrafficMessage;
 use crate::networking::traffic_preview::TrafficPreview;
 use crate::networking::types::capture_context::CaptureSourcePicklist;
 use crate::networking::types::data_representation::DataUnit;
@@ -19,6 +20,19 @@ use crate::utils::types::web_page::WebPage;
 use crate::{Language, StyleType};
 use iced::window;
 use std::net::IpAddr;
+
+impl From<BackendTrafficMessage> for Message {
+    fn from(message: BackendTrafficMessage) -> Self {
+        match message {
+            BackendTrafficMessage::TickRun(id, data, hosts, finished) => {
+                Self::TickRun(id, data, hosts, finished)
+            }
+            BackendTrafficMessage::PendingHosts(id, hosts) => Self::PendingHosts(id, hosts),
+            BackendTrafficMessage::OfflineGap(id, gap) => Self::OfflineGap(id, gap),
+            BackendTrafficMessage::IpfixUndecodable(id) => Self::IpfixUndecodable(id),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 /// Messages types that permit reacting to application interactions/subscriptions
