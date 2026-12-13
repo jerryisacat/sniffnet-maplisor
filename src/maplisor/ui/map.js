@@ -83,7 +83,7 @@ function continents(context){
    }
   }
   const fade=context.createLinearGradient(0,0,0,height);
-  fade.addColorStop(0,'#08101dff');fade.addColorStop(state.page==='home'?.21:.12,'#08101d22');fade.addColorStop(.73,'#08101d00');fade.addColorStop(1,'#08101ddd');context.fillStyle=fade;context.fillRect(0,0,width,height);
+  fade.addColorStop(0,'#08101dff');fade.addColorStop(.21,'#08101d22');fade.addColorStop(.73,'#08101d00');fade.addColorStop(1,'#08101ddd');context.fillStyle=fade;context.fillRect(0,0,width,height);
  }
 }
 function curvePoint(curve,fraction){const [start,control,end]=curve,rest=1-fraction;
@@ -113,9 +113,9 @@ function mark(context,node){const {point,color,base}=node;const [across,level]=p
 }
 function buildMap(){const canvas=get('map');if(!canvas)return;
  width=canvas.clientWidth;height=canvas.clientHeight;if(!width||!height)return;
- globeView=state.globe&&state.page==='atlas';radius=Math.min(width*.42,height*.42)*state.zoom;
- baseY=state.page==='home'?Math.min(94,height*.205):Math.max(55,height*.09);
- baseHeight=height-baseY-(state.page==='home'?24:55);
+ globeView=state.globe;radius=Math.min(width*.42,height*.42)*state.zoom;
+ baseY=Math.min(94,height*.205);
+ baseHeight=height-baseY-24;
  scale=Math.min(devicePixelRatio||1,2);
  if(canvas.width!==Math.round(width*scale)||canvas.height!==Math.round(height*scale)){
   canvas.width=sky.width=Math.round(width*scale);canvas.height=sky.height=Math.round(height*scale);
@@ -201,13 +201,16 @@ function bindMap(){const canvas=get('map');if(!canvas)return;
   buildMap();
  };
  canvas.onlostpointercapture=()=>drag=null;
- canvas.onwheel=event=>{if(state.page==='atlas'){event.preventDefault();zoomBy(event.deltaY>0?.92:1.08)}};
+ canvas.onwheel=event=>{if(event.ctrlKey||event.metaKey){event.preventDefault();zoomBy(event.deltaY>0?.92:1.08)}};
  buildMap();restartAnimation();
 }
-function mapPanel(atlas=false){return `<section class="stage ${atlas?'atlas':''}">
+function mapPanel(){return `<section class="stage">
  <canvas id="map" aria-label="近 60 秒连接流向图"></canvas><div class="labels" id="labels"></div>
- ${atlas?`<div class="between maphead"><div class="float"><button class="${state.globe?'':'selected'}" onclick="chooseGlobe(false)">${icon('map',16)}平面</button><button class="${state.globe?'selected':''}" onclick="chooseGlobe(true)">${icon('atlas',16)}地球</button></div>${state.filter?`<button class="focus-tag" onclick="state.filter='';state.city='';render()">${badge(state.filter)}${escapeHtml(state.filter)}${icon('close',14)}</button>`:`<div class="hint">${state.globe?'拖动旋转':'拖动平移'} · 滚轮缩放</div>`}</div>`:`<div class="metrics" id="metrics">${metrics(flows)}</div>`}
+ <div class="metrics" id="metrics">${metrics(flows)}</div>
+ ${state.filter?`<button class="focus-tag map-focus" onclick="go('home')" aria-label="清除地图应用筛选">地图 · <span class="truncate">${escapeHtml(state.filter)}</span>${icon('close',14)}</button>`:''}
  <div class="between mapfoot"><div class="float">${[['all','主要流向'],['down','接收'],['up','发送']].map(([key,label])=>`<button class="${state.mode===key?'selected':''}" onclick="chooseMode('${key}',this)">${key==='all'?'':`<span class="${key==='down'?'mint':'amber'}">${icon(key,15)}</span>`}${label}</button>`).join('')}</div>
- <div class="cluster"><span class="attribution">近 60 秒 · 国家 / 地区估算</span><div class="float">${atlas?`<button class="expand" onclick="go('home')">${icon('home',15)}总览</button>`:`${action('locate','复位地图','resetMap()')}<div class="sep"></div><button class="expand" onclick="go('atlas')">${icon('expand',15)}沉浸地图</button>`}</div></div></div>
- ${atlas?`<div class="zoom float">${action('plus','放大','zoomBy(1.25)')}${action('minus','缩小','zoomBy(.8)')}<hr>${action('locate','复位地图','resetMap()')}</div>`:''}
+ <div class="cluster"><span class="attribution">近 60 秒 · 国家 / 地区估算</span><div class="float map-tools">
+ ${action(state.globe?'map':'atlas',state.globe?'切换平面':'切换地球','chooseGlobe(!state.globe)')}
+ ${action('minus','缩小','zoomBy(.8)')}${action('plus','放大','zoomBy(1.25)')}${action('locate','复位地图','resetMap()')}
+ </div></div></div>
  <div id="map-hint"></div><div id="inspector"></div></section>`}

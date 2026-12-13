@@ -7,7 +7,9 @@ import hmac
 import ipaddress
 import json
 import logging
+import os
 import re
+import subprocess
 import time
 from pathlib import Path
 
@@ -22,6 +24,115 @@ def location(raw):
         raise ValueError("Invalid server location")
     return dict(ip=str(ip), country=raw["country"], city=str(raw.get("city", ""))[:80],
                 coords=[lon, lat])
+
+
+def endpoint(value):
+    host, port = value.rsplit(":", 1)
+    host = host.strip("[]").split("%", 1)[0]
+    if host != "*":
+        addr = ipaddress.ip_address(host)
+        host = str(getattr(addr, "ipv4_mapped", None) or addr)
+    return host, int(port) if port != "*" else None
+
+
+def socket_services(text):
+    owners = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 6 or fields[0] not in ("tcp", "udp"):
+            continue
+        try:
+            local, source = endpoint(fields[4])
+            peer, port = endpoint(fields[5])
+        except ValueError:
+            continue
+        if not port:
+            if fields[:2] != ["udp", "UNCONN"]:
+                continue
+            peer = None
+        # A socket with an unknown owner also makes a shared binding ambiguous.
+        match = re.search(r" cgroup:/\S*/([a-zA-Z0-9_.@-]{1,240})\.service(?:\s|$)", line)
+        key = (fields[0].upper(), local, source, peer, port)
+        owners.setdefault(key, set()).add(match[1] if match else None)
+    return owners
+
+
+def attribute(frame, text, previous):
+    owners = socket_services(text)
+    current = {}
+    for row in frame.get("flows", []):
+        if row["app"] != "未识别应用" or row["protocol"] not in ("TCP", "UDP"):
+            continue
+        proto, local, source, peer, port = key = tuple(
+            row[k] for k in ("protocol", "local", "source", "ip", "port"))
+        activity = (key, frame["second"] - row["age"])
+        if row["age"]:
+            if activity in previous:
+                current[activity] = previous[activity]
+                row.update(app=previous[activity], attribution="systemd")
+            continue
+        names = owners.get(key)
+        if not names and proto == "UDP":
+            wildcard = "::" if ":" in local else "0.0.0.0"
+            names = set().union(*(owners.get((proto, host, source, None, None), ())
+                                  for host in (local, wildcard, "*")))
+        if names and len(names) == 1 and (name := next(iter(names))):
+            current[activity] = name
+            row.update(app=name, attribution="systemd")
+    return current
+
+
+def read_sockets():
+    try:
+        return subprocess.run(["/usr/bin/ss", "-HOnatu", "--cgroup"], timeout=0.6,
+                              check=True, capture_output=True, text=True, errors="replace").stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+class Frames:
+    """Share one lookup per capture frame, even with multiple browsers."""
+    def __init__(self, path):
+        self.path = path
+        self.lock = asyncio.Lock()
+        self.stamp = None
+        self.data = {}
+        self.previous = {}
+
+    async def latest(self):
+        async with self.lock:
+            with self.path.open("rb") as source:
+                stat = os.fstat(source.fileno())
+                if time.time() - stat.st_mtime > 10:
+                    raise ValueError("stale capture")
+                stamp = (stat.st_ino, stat.st_mtime_ns)
+                if stamp == self.stamp:
+                    return self.data
+                data = json.load(source)
+            if data.get("second", 0) <= self.data.get("second", 0):
+                self.previous.clear()
+            if data.get("flows") and not data.get("offline"):
+                text = await asyncio.to_thread(read_sockets)
+                self.previous = attribute(data, text, self.previous)
+            else:
+                self.previous.clear()
+            self.stamp, self.data = stamp, data
+            return data
+
+    async def monitor(self, app):
+        # Sample even without viewers: the 60 s window outlives many sockets.
+        async def sample():
+            while True:
+                with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                    await self.latest()
+                await asyncio.sleep(0.25)
+        task = asyncio.create_task(sample())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def document():
@@ -80,14 +191,14 @@ def application(frame, password, locate):
 
     async def live(request):
         try:
-            if time.time() - frame.stat().st_mtime > 10:
-                raise web.HTTPServiceUnavailable()
-            data = json.loads(frame.read_bytes())
-        except (OSError, ValueError) as error:
+            data = await frames.latest()
+        except (OSError, ValueError, KeyError, TypeError) as error:
             raise web.HTTPServiceUnavailable() from error
         return web.json_response({"snapshot": data, "origin": origin})
 
     app = web.Application(middlewares=[guard])
+    frames = Frames(frame)
+    app.cleanup_ctx.append(frames.monitor)
     if locate:
         app.cleanup_ctx.append(lifespan)
     app.router.add_get("/", index)

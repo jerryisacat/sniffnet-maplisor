@@ -1,10 +1,10 @@
-const pages = {home:'网络总览',atlas:'连接地图',apps:'应用详情',connections:'连接列表'};
+const pages = {home:'网络总览',apps:'应用详情',connections:'连接列表'};
 const downColor='#5ae6cc', upColor='#ffae6c';
 const state = {
   page:'home', app:'', filter:'', city:'', origin:'', mode:'all', globe:false,
   zoom:1,panX:0,panY:0,longitude:162,latitude:20,paused:false,finished:false,
   privacy:false,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
-  labels:true,range:60,query:'',protocol:'',sort:'total',asc:false,offset:0
+  labels:true,range:60,group:'network',drill:'',query:'',protocol:'',sort:'total',asc:false,offset:0
 };
 const rates = new Map();
 const regionNames = new Intl.DisplayNames(['zh-CN'],{type:'region'});
@@ -121,19 +121,47 @@ function appDetail() {
   return `<div class="applications"><section class="app-list"><h2 class="flex">应用 <span class="count">${apps.length}</span></h2>${list}</section>
     <section class="app-detail"><div class="between"><div class="cluster">${badge(state.app,true)}<div><h2>${escapeHtml(state.app)}</h2>
     <div class="dim small">${rows.length} 条连接 · ${groups.size} 个主机</div></div></div>
-    <button class="btn" ${located?'':'disabled'} onclick="go('atlas',state.app)">${icon('atlas',16)}在地图中查看</button></div>
+    <button class="btn" ${located?'':'disabled'} onclick="go('home',state.app)">${icon('atlas',16)}在首页地图查看</button></div>
     <div class="metrics" id="metrics">${metrics(rows)}</div><div class="box">${chartPanel()}</div>
     <div class="between head-row"><h2>远端主机</h2><button class="link" onclick="go('connections',state.app)">查看连接 ${icon('right',14)}</button></div>
     <div class="box"><div class="hosts heads"><span>主机名</span><span>位置</span><span>连接数</span><span>接收</span><span>发送</span></div>${hosts}</div>
     ${located?'':'<p class="dim small head-row">本地和未定位的连接只在列表中显示。</p>'}</section></div>`;
 }
+const networks = [
+  ['Tailscale',['tailscale.com','tailscale.io','ts.net']],
+  ['Google Cloud',['googleusercontent.com','cloud.goog','run.app','appspot.com']],
+  ['Google',['google.com','google.internal','googleapis.com','gstatic.com','1e100.net','googlevideo.com','google.net','googleapis.cn']],
+  ['AWS',['amazonaws.com','amazonaws.com.cn','cloudfront.net']],
+  ['Linode',['linodeusercontent.com','linode.com']],
+  ['Cloudflare',['cloudflare.com','cloudflare.net','cloudflare-dns.com','one.one.one.one']],
+  ['GitHub',['github.com','githubusercontent.com','githubassets.com']]
+];
+function hostname(row){return (row.domain||row.ip||'').toLowerCase().replace(/\.$/,'')}
+function remoteNetwork(row){
+  const host=hostname(row);
+  return networks.find(([,zones])=>zones.some(zone=>host===zone||host.endsWith('.'+zone)))?.[0]||'其他';
+}
+function serviceGroup(row){
+  return /^(tailscaled|tailscale)$/i.test(row.app)?'Tailscale':remoteNetwork(row);
+}
+function clusters(rows,field){
+  return [...groupBy(rows,field)].map(([label,group])=>({
+    label,count:group.length,down:sum(group,'down'),up:sum(group,'up')
+  }));
+}
+function switchGroup(key){state.drill='';refine('group',key)}
+function openGroup(index){refine('drill',displayed[index].label)}
 function connections() {
   return `<div class="connections"><div class="flex filters"><label class="field flex">${icon('search',17)}
-    <input type="search" id="query" placeholder="搜索应用、域名、IP 或端口" aria-label="搜索连接" oninput="refine('query',this.value)"></label>
+    <input type="search" id="query" placeholder="搜索应用、服务商、域名、IP 或端口" aria-label="搜索连接" oninput="refine('query',this.value)"></label>
     <select id="filter" aria-label="全部应用" onchange="refine('filter',this.value)"></select>
     <select id="city" aria-label="全部位置" onchange="refine('city',this.value)"></select>
     <select id="protocol" aria-label="全部协议" onchange="refine('protocol',this.value)"></select>
     <button class="link" onclick="go('connections')">重置</button></div>
+    <div class="groupbar flex"><select id="group" aria-label="连接分组" onchange="switchGroup(this.value)">
+      <option value="network">按服务商</option><option value="app">按应用</option>
+      <option value="host" ${state.privacy?'disabled':''}>按主机名</option><option value="">不分组</option></select>
+      <div id="group-info" class="small dim"></div></div>
     <div class="table-wrap" id="table"></div><div class="footer between dim small" id="summary"></div></div>`;
 }
 function refine(key,value){ state[key]=value;state.offset=0;refreshTable(true) }
@@ -159,24 +187,37 @@ function refreshTable(reset=false) {
   const query=state.query.toLowerCase().trim();
   const rows=flows.filter(row=>{
     if(state.filter&&row.app!==state.filter||state.city&&row.region!==state.city||state.protocol&&row.protocol!==state.protocol)return false;
-    return [row.app,row.service,row.protocol,cityName(row.region),row.port,...(state.privacy?[]:[row.ip,row.source,row.domain])].join(' ').toLowerCase().includes(query);
+    if(state.drill&&row[state.group]!==state.drill)return false;
+    return [row.app,row.network,row.service,row.protocol,cityName(row.region),row.port,...(state.privacy?[]:[row.ip,row.source,row.domain])].join(' ').toLowerCase().includes(query);
   });
+  get('group').value=state.group;
+  const grouping=state.group&&!state.drill;
+  const list=grouping?clusters(rows,state.group):rows;
+  const tips={network:'按应用和主机名推断 · Tailscale 隧道优先',app:'按进程或系统服务归类',host:'未解析的主机按 IP 归类'};
+  get('group-info').innerHTML=state.drill?
+    `<button class="link" onclick="refine('drill','')">${icon('left',14)}全部分组</button><span class="truncate">${escapeHtml(state.drill)}</span>`:
+    (tips[state.group]||'逐条显示单向连接');
   const score=row=>state.sort==='total'?volume(row):row[state.sort];
-  rows.sort((first,second)=>(score(first)-score(second))*(state.asc?1:-1)||first.ip.localeCompare(second.ip)||first.source-second.source);
+  list.sort((first,second)=>(score(first)-score(second))*(state.asc?1:-1)||
+    (grouping?first.label.localeCompare(second.label):first.ip.localeCompare(second.ip)||first.source-second.source));
   const sortable=(key,label)=>`<button onclick="sortBy('${key}')">${label} ${state.sort===key?(state.asc?'↑':'↓'):icon('sort',13)}</button>`;
-  if(state.offset>=rows.length)state.offset=0;
-  displayed=rows.slice(state.offset,state.offset+pageSize);
+  if(state.offset>=list.length)state.offset=0;
+  displayed=list.slice(state.offset,state.offset+pageSize);
   const table=get('table');
   const scroll=reset?0:table.scrollTop;
-  table.innerHTML=`<div class="table-line heads"><span>应用</span><span>主机名</span><span>远端地址</span><span>位置</span><span>协议</span><span>服务</span>${sortable('down','接收')}${sortable('up','发送')}<span></span></div>`+
+  const groupedHeader=`<div class="group-line heads"><span>${{network:'服务商',app:'应用',host:'主机名'}[state.group]}</span><span>连接数</span>${sortable('down','接收')}${sortable('up','发送')}<span></span></div>`;
+  const groupedRows=displayed.length&&grouping?displayed.map((row,index)=>`<button class="group-line" onclick="openGroup(${index})">
+    <span class="truncate" title="${escapeHtml(row.label)}">${escapeHtml(row.label)}</span><span class="dim">${row.count}</span>
+    ${speed(row.down,'down')}${speed(row.up,'up')}${icon('right',14)}</button>`).join(''):'';
+  table.innerHTML=groupedRows?groupedHeader+groupedRows:`<div class="table-line heads"><span>应用</span><span>主机名</span><span>远端地址</span><span>位置</span><span>协议</span><span>服务</span>${sortable('down','接收')}${sortable('up','发送')}<span></span></div>`+
     (displayed.length?displayed.map((row,index)=>`<button class="table-line" onclick="showFlow(${index})"><span class="flex truncate">${badge(row.app)}${escapeHtml(row.app)}</span>
     <span class="truncate">${privateText(row.domain)}</span><span class="mono truncate">${address(row.ip,row.port)}</span><span class="truncate">${cityName(row.region)}</span>
     <span class="dim">${escapeHtml(row.protocol)}</span><span class="dim truncate">${escapeHtml(row.service)}</span>${speed(row.down,'down')}${speed(row.up,'up')}${icon('right',14)}</button>`).join(''):
     '<div class="empty">最近 60 秒没有符合条件的连接<button class="btn" onclick="go(\'connections\')">清空筛选</button></div>');
   table.scrollTop=scroll;
-  const pagination=rows.length<=pageSize?'':`<span class="flex"><button ${state.offset?'':'disabled'} onclick="state.offset-=pageSize;refreshTable(true)">${icon('left',15)}</button>
-    ${state.offset/pageSize+1} / ${Math.ceil(rows.length/pageSize)}<button ${state.offset+pageSize>=rows.length?'disabled':''} onclick="state.offset+=pageSize;refreshTable(true)">${icon('right',15)}</button></span>`;
-  get('summary').innerHTML=`<span>近 60 秒 · ${rows.length} / ${flows.length} 条连接</span>${pagination}<span class="cluster">${speed(sum(rows,'down'),'down')}${speed(sum(rows,'up'),'up')}</span>`;
+  const pagination=list.length<=pageSize?'':`<span class="flex"><button ${state.offset?'':'disabled'} onclick="state.offset-=pageSize;refreshTable(true)">${icon('left',15)}</button>
+    ${state.offset/pageSize+1} / ${Math.ceil(list.length/pageSize)}<button ${state.offset+pageSize>=list.length?'disabled':''} onclick="state.offset+=pageSize;refreshTable(true)">${icon('right',15)}</button></span>`;
+  get('summary').innerHTML=`<span>近 60 秒 · ${grouping?list.length+' 组 · ':''}${rows.length} / ${flows.length} 条连接</span>${pagination}<span class="cluster">${speed(sum(rows,'down'),'down')}${speed(sum(rows,'up'),'up')}</span>`;
 }
 
 function closeDrawer() {
@@ -195,10 +236,12 @@ function showFlow(index) {
   drawer('连接快照',`<div class="cluster head-row">${badge(row.app,true)}<h3>${escapeHtml(row.app)}</h3></div>
     <div class="endpoint"><div class="flex">${icon('monitor')}本机 <span class="mono dim">${address(row.local,row.source)}</span></div>
     <span class="arrow">${row.incoming?'↑ 接收':'↓ 发送'}</span><div class="flex">${icon('pin')}${cityName(row.region)} <span class="mono dim">${address(row.ip,row.port)}</span></div></div>
+    ${item('应用依据',row.attribution==='systemd'?'系统服务 · 套接字归属':row.app==='未识别应用'?'未匹配到进程或服务':snapshot.offline?'离线文件':row.app==='其他流量'?'非应用流量':'采集进程')}
+    ${item('服务商分组',escapeHtml(row.network))}${item('远端网络（主机名推断）',escapeHtml(remoteNetwork(row)))}
     ${item('主机名',privateText(row.domain))}${item('协议 / 服务',escapeHtml(row.protocol+' · '+row.service))}${item('最后活动',row.age?`${row.age} 秒前`:'本秒')}
     ${item('接收速率',speed(row.down,'down'))}${item('发送速率',speed(row.up,'up'))}
-    <div class="cluster"><button class="btn" data-app="${escapeHtml(row.app)}">应用详情</button>${regions[row.region]?`<button class="btn" id="locate-flow">${icon('atlas',16)}在地图中查看</button>`:''}</div>`);
-  if(get('locate-flow'))get('locate-flow').onclick=()=>go('atlas',row.app,row.region);
+    <div class="cluster"><button class="btn" data-app="${escapeHtml(row.app)}">应用详情</button>${regions[row.region]?`<button class="btn" id="locate-flow">${icon('atlas',16)}在首页地图查看</button>`:''}</div>`);
+  if(get('locate-flow'))get('locate-flow').onclick=()=>go('home',row.app,row.region);
 }
 function toggleSetting(key,button) {
   state[key]=!state[key];button.classList.toggle('on',state[key]);button.setAttribute('aria-checked',String(state[key]));buildMap();restartAnimation();
@@ -221,7 +264,7 @@ function showInfo(type) {
 }
 function updateBar() {
   get('title').textContent=pages[state.page];
-  get('navigation').innerHTML=Object.keys(pages).map((key,index)=>`<button class="${state.page===key?'selected':''}" onclick="go('${key}')">${icon(key,21)}${['总览','地图','应用','连接'][index]}</button>`).join('');
+  get('navigation').innerHTML=Object.keys(pages).map((key,index)=>`<button class="${state.page===key?'selected':''}" onclick="go('${key}')">${icon(key,21)}${['总览','应用','连接'][index]}</button>`).join('');
   get('tools').innerHTML=action('info','关于与使用说明',"showInfo('about')")+action('settings','显示设置',"showInfo('settings')");
   const status=state.finished?'文件末尾':state.paused?'已暂停':snapshot.offline?'正在导入':snapshot.second?'监测中':'等待流量';
   get('controls').innerHTML=`<span class="status"><i class="dot ${state.paused||state.finished?'amber':'live'}"></i>${status}</span><span class="sep"></span>
@@ -230,11 +273,15 @@ function updateBar() {
     ${state.finished?'':`<button class="run" onclick="send('pause')">${icon(state.paused?'play':'pause',14)}${state.paused?'继续':'暂停'}</button>`}
     ${window.liveView?'':`<button class="btn small" onclick="send('stop')">${state.finished?'切换来源':'停止'}</button>`}`;
 }
-function togglePrivacy(){state.privacy=!state.privacy;state.query='';render()}
+function togglePrivacy(){
+  state.privacy=!state.privacy;state.query='';state.offset=0;
+  if(state.privacy&&state.group==='host'){state.group='network';state.drill=''}
+  render();
+}
 function go(page,filter='',city='',query='') {
   if(!snapshot)return;
   closeDrawer();
-  Object.assign(state,{page,filter,city,query,protocol:'',sort:'total',asc:false,offset:0,mode:'all',globe:false,zoom:1,panX:0,panY:0,longitude:162,latitude:20});
+  Object.assign(state,{page,filter,city,query,group:filter||city||query?'':'network',drill:'',protocol:'',sort:'total',asc:false,offset:0,mode:'all',globe:false,zoom:1,panX:0,panY:0,longitude:162,latitude:20});
   const coords=baseCoords();
   if(coords)[state.longitude,state.latitude]=coords;
   get('page').scrollTop=0;
@@ -242,7 +289,7 @@ function go(page,filter='',city='',query='') {
 }
 function render() {
   cancelAnimationFrame(frame);drag=null;hover='';updateBar();
-  get('page').innerHTML=({home:overview,atlas:()=>mapPanel(true),apps:appDetail,connections})[state.page]();
+  get('page').innerHTML=({home:overview,apps:appDetail,connections})[state.page]();
   if(get('query'))get('query').value=state.query;
   if(get('map'))bindMap();
   refresh(false);
@@ -287,7 +334,7 @@ window.receive=(event,data)=>{
   if(event==='start'){rates.clear();state.app=''}
   const pauseChanged=state.paused!==data.paused||state.finished!==data.finished;
   snapshot=data;state.paused=data.paused;state.finished=data.finished;
-  flows=data.flows.map(row=>({...row,down:row.incoming?row.bytes:0,up:row.incoming?0:row.bytes}));
+  flows=data.flows.map(row=>({...row,network:serviceGroup(row),host:hostname(row),down:row.incoming?row.bytes:0,up:row.incoming?0:row.bytes}));
   apps=appGroups(flows);recordRates(data);
   if(!state.app)state.app=apps[0]?.app||'';
   if(event==='start')go('home');else refresh();

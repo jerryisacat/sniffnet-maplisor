@@ -64,6 +64,13 @@ cargo build --locked --release -p sniffnet
 
 请把 `eth0` 换成实际接口名。macOS 在命令中加上 `--maplisor`，例如 `./target/release/sniffnet --maplisor --adapter en0`。实时监测沿用 Sniffnet 的系统抓包权限要求；没有权限时可以先导入可读的 PCAP 文件。
 
+## 应用识别与连接分组
+
+- 总览是唯一地图入口，应用详情和连接快照可跳转到总览，清除地图上的应用标签可恢复全部连线。筛选只作用于地图，不改变全局速率。
+- Linux Web 版保留采集器识别的进程名。对未知 TCP/UDP，Web 端每个采集帧共用一次 `/usr/bin/ss -HOnatu --cgroup`（iproute2、cgroup v2），按协议和本地/对端地址端口补充所属 systemd 服务；无连接 UDP 也检查本地绑定，归属冲突时不猜。只在当前活动秒匹配，结果在内存中随对应单向记录过期；不保存 PID、命令行、完整控制组路径，不要求 root 或额外 capability。服务名不一定是子进程名。短连接、非服务进程或系统不支持时仍可能未识别；离线 PCAP 不做此匹配。
+- 连接页可按服务商、应用、主机名或不分组查看。先筛选，再汇总单向连接数和本秒速率，点击分组下钻。未解析主机按 IP 分组，隐藏地址时禁用主机名分组。服务商按主机名后缀推断，云平台不代表租户；Tailscale 本机应用优先归入 Tailscale。快照分别展示应用依据和主机名推断的远端网络。监测物理接口看到的是隧道外层，不能由此推断加密流量中的具体业务。
+- 回归测试：`python3 -B -m unittest discover -s web`、`node --test web/test_dashboard.js`（Node.js 仅测试需要）。
+
 ## 如何读图
 
 - **连接**：按单向连接统计。最近 60 秒内出现过就保留，再次出现会重新计时。静止的连线表示这一秒没有流量。

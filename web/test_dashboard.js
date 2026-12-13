@@ -1,0 +1,47 @@
+// Run with node --test web/test_dashboard.js (no npm dependencies).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ui = __dirname+'/../src/maplisor/ui/';
+const context = vm.createContext({
+  window:{ipc:{postMessage(){}},addEventListener(){}}, document:{addEventListener(){}},
+  matchMedia:()=>({matches:false}), icon:()=>'', action:()=>'', metrics:()=>'', appArt:{}
+});
+const run = code=>vm.runInContext(code,context);
+run(fs.readFileSync(ui+'map.js','utf8').split('function mapPanel(').pop().replace(/^/, 'function mapPanel('));
+run(fs.readFileSync(ui+'dashboard.js','utf8'));
+
+test('only the overview has a map, including app focus',()=>{
+  assert.equal(run('Object.keys(pages).join()'),'home,apps,connections');
+  assert.match(run('mapPanel()'),/id="map"/);
+  assert.doesNotMatch(run('mapPanel()'),/沉浸地图/);
+  assert.match(run(`state.filter='Example';mapPanel()`),/Example/);
+  run(`state.filter=''`);
+});
+
+test('service labels use DNS boundaries and keep tunnel ownership distinct',()=>{
+  const label=(app,domain)=>run(`serviceGroup(${JSON.stringify({app,domain})})`);
+  assert.equal(label('demo','WWW.GOOGLE.COM.'),'Google');
+  assert.equal(label('demo','metadata.google.internal'),'Google');
+  assert.equal(label('demo','demo.googleapis.com'),'Google');
+  assert.equal(label('demo','derp20.tailscale.com'),'Tailscale');
+  assert.equal(label('tailscaled','192.0.2.1'),'Tailscale');
+  assert.equal(label('tailscaled','host.googleusercontent.com'),'Tailscale');
+  assert.equal(label('demo','host.googleusercontent.com'),'Google Cloud');
+  for(const name of ['notgoogle.com','google.com.example.org','192.0.2.1','nottailscale.com'])
+    assert.equal(label('demo',name),'其他');
+});
+
+test('aggregate after filtering, count directions and group by exact hostname or app',()=>{
+  run(`flows=[{app:'demo',domain:'A.google.com',down:5,up:0},
+              {app:'demo',domain:'a.google.com.',down:0,up:9},
+              {app:'other',domain:'b.google.com',down:3,up:0}]
+       .map(row=>({...row,network:serviceGroup(row),host:hostname(row)}))`);
+  assert.match(run('connections()'),/按主机名/);
+  assert.equal(run(`clusters(flows,'network').length`),1);
+  assert.equal(run(`clusters(flows,'host').length`),2);
+  assert.equal(run(`clusters(flows,'app').length`),2);
+  assert.equal(run(`JSON.stringify(clusters(flows.slice(0,2),'network')[0])`),
+               JSON.stringify({label:'Google',count:2,down:5,up:9}));
+});
