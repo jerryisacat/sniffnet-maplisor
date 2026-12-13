@@ -1,6 +1,5 @@
 const radians=Math.PI/180;
 const clamp=(value,low,high)=>Math.min(high,Math.max(low,value));
-const sky=document.createElement('canvas');
 const land=document.createElement('canvas');
 land.width=2268;land.height=1146;
 const mask=land.getContext('2d');
@@ -89,7 +88,9 @@ function continents(context){
 function curvePoint(curve,fraction){const [start,control,end]=curve,rest=1-fraction;
  return [0,1].map(index=>rest*rest*start[index]+2*fraction*rest*control[index]+fraction*fraction*end[index]);
 }
-function addRoute(context,origin,target,city,group,index){
+function addRoute(context,origin,target,city,group,previous,split){
+ const probe=group[0].probe;
+ const key=city+(probe?':probe':':traffic');
  const down=sum(group,'down'),up=sum(group,'up');
  const incoming=primaryIncoming(group);
  const color=incoming?downColor:upColor;
@@ -99,11 +100,32 @@ function addRoute(context,origin,target,city,group,index){
  const side=Math.abs(span)<Math.abs(rise)?Math.sign(rise)*width*.054:0;
  const control=[origin[0]+span*.5+side,Math.min(origin[1],target[1])-lift*1.55+Math.max(0,rise)*.32];
  if(globeView){control[0]=origin[0]+span*.5+rise*.27;control[1]=origin[1]+rise*.5-span*.27}
+ if(split&&probe){
+  const length=Math.hypot(span,rise)||1;
+  const shift=control[1]<height*.5?26:-26;
+  control[0]-=rise/length*shift;control[1]+=span/length*shift;
+ }
  const curve=incoming?[target,control,origin]:[origin,control,target];
  const weight=clamp(Math.sqrt((incoming?down:up)/1350),.75,1.8);
- context.save();if(!down&&!up)context.globalAlpha=.44;context.beginPath();context.moveTo(...origin.slice(0,2));context.quadraticCurveTo(...control,...target.slice(0,2));
+ context.save();
+ if(probe)context.setLineDash([6,5]);
+ if(!down&&!up)context.globalAlpha=probe ? .72 : .44;
+ context.beginPath();context.moveTo(...origin.slice(0,2));context.quadraticCurveTo(...control,...target.slice(0,2));
  for(const [alpha,thickness] of [['0b',9],['18',4],['a8',1]]){context.strokeStyle=color+alpha;context.lineWidth=thickness*weight;context.stroke()}
- context.restore();if((incoming?down:up)>0)trails.push({city,curve,color,weight,offset:index*.372,cycle:2.4+Math.hypot(span,rise)/220});
+ context.restore();
+ if(!down&&!up)return;
+ // Keep the same point on the curve when ordering, speed or direction changes.
+ const cycle=2.4+Math.hypot(span,rise)/220;
+ let offset=0;
+ const prior=previous.get(key);
+ if(prior){
+  const phase=(elapsed/prior.cycle+prior.offset)%1;
+  offset=((color===prior.color?phase:1-phase)+1-(elapsed/cycle)%1)%1;
+ }else{
+  for(const letter of key)offset=(offset*31+letter.charCodeAt(0))%997;
+  offset/=997;
+ }
+ trails.push({city,key,probe,curve,color,weight,offset,cycle});
 }
 function mark(context,node){const {point,color,base}=node;const [across,level]=point;
  glow(context,across,level,base?55:28,color+(base?'4f':'32'));
@@ -111,20 +133,37 @@ function mark(context,node){const {point,color,base}=node;const [across,level]=p
   context.beginPath();context.arc(across,level,size,0,Math.PI*2);context.fillStyle=color+fill;context.fill();context.lineWidth=.95;context.strokeStyle=color+stroke;context.stroke();
  }
 }
-function buildMap(){const canvas=get('map');if(!canvas)return;
+function mapLayer(canvas){
+ const w=Math.round(width*scale),h=Math.round(height*scale);
+ if(canvas.width!==w)canvas.width=w;
+ if(canvas.height!==h)canvas.height=h;
+ const ctx=canvas.getContext('2d');
+ ctx.setTransform(scale,0,0,scale,0,0);
+ return ctx;
+}
+function buildMap(){
+ cancelAnimationFrame(pendingMap);pendingMap=0;
+ const canvas=get('map');if(!canvas)return;
  width=canvas.clientWidth;height=canvas.clientHeight;if(!width||!height)return;
  globeView=state.globe;radius=Math.min(width*.42,height*.42)*state.zoom;
  baseY=Math.min(94,height*.205);
  baseHeight=height-baseY-24;
  scale=Math.min(devicePixelRatio||1,2);
- if(canvas.width!==Math.round(width*scale)||canvas.height!==Math.round(height*scale)){
-  canvas.width=sky.width=Math.round(width*scale);canvas.height=sky.height=Math.round(height*scale);
+ // Store the key on the canvas: re-entering the overview creates a fresh DOM.
+ const terrain=get('terrain');
+ const view=[width,height,scale,globeView,state.zoom,state.panX,state.panY,state.longitude,state.latitude].join(':');
+ if(terrain.dataset.view!==view){
+  const bg=mapLayer(terrain);
+  bg.save();ocean(bg);continents(bg);bg.restore();
+  terrain.dataset.view=view;
  }
- const context=sky.getContext('2d');context.setTransform(scale,0,0,scale,0,0);context.save();ocean(context);continents(context);context.restore();
+ const context=mapLayer(get('routes'));
+ context.clearRect(0,0,width+1,height+1);
+ mapLayer(canvas);
+ const previous=new Map(trails.map(trail=>[trail.key,trail]));
  trails=[];nodes=[];
  const rows=mapData(),origin=projection(...(baseCoords()||[164,16]));
  const groups=groupBy(rows,'region');
- let index=0;
  for(const [city,group] of groups){
   if(!pointFor(city))continue;
   const [lon,lat]=pointFor(city);
@@ -132,7 +171,10 @@ function buildMap(){const canvas=get('map');if(!canvas)return;
   const target=projection(lon,lat);if(target[2]<=0)continue;
   const color=primaryIncoming(group)?downColor:upColor;
   if(Math.hypot(target[0]-origin[0],target[1]-origin[1])<12){target[0]+=Math.min(width*.08,70);target[1]-=30}
-  if(origin[2]>0)addRoute(context,origin,target,city,group,index++);
+  if(origin[2]>0){
+   const routes=groupBy(group,'probe');
+   for(const route of routes.values())addRoute(context,origin,target,city,route,previous,routes.size>1);
+  }
   nodes.push({city,point:target,color,side,group});
  }
  if(origin[2]>0)nodes.push({city:'base',point:origin,color:'#ffc568',side:'base',base:true,group:rows});
@@ -153,14 +195,17 @@ function buildMap(){const canvas=get('map');if(!canvas)return;
   const actionName=base?"showInfo('location')":`inspectCity('${city}')`;
   labels.push(`<button class="place" style="left:${across}px;top:${level}px;--tint:${color}" onclick="${actionName}" aria-label="${label}，${group.length} 条连接" onpointerenter="hover='${city}'" onpointerleave="hover=''">${position&&(state.labels||base)?`<span class="${position}">${base?icon('monitor',14):''}${label}</span>`:''}<small>${label} · ${group.length} 条连接</small></button>`);
  }
- get('labels').innerHTML=labels.join('');paintMap();
+ const layer=get('labels'),markup=labels.join('');
+ if(layer.lastMarkup!==markup){layer.innerHTML=markup;layer.lastMarkup=markup}
+ paintMap();
 }
 function paintMap(){const canvas=get('map');if(!canvas||!canvas.width)return;
- const context=canvas.getContext('2d');context.setTransform(1,0,0,1,0,0);context.drawImage(sky,0,0);context.setTransform(scale,0,0,scale,0,0);
+ const context=canvas.getContext('2d');context.clearRect(0,0,width+1,height+1);
  context.lineCap='round';context.globalCompositeOperation='lighter';
  for(const trail of trails){
   const {curve,color,weight,cycle,offset,city}=trail;
   if((hover&&hover!==city&&hover!=='base')||(state.city&&state.city!==city))continue;
+  if(trail.probe)context.setLineDash([5,6]);
   for(let repeat=0;repeat<(weight>1.1?2:1);repeat++){
    const position=(elapsed/cycle+offset+repeat*.5)%1;
    const start=Math.max(0,position-.17),tail=curvePoint(curve,start),head=curvePoint(curve,position);
@@ -169,28 +214,41 @@ function paintMap(){const canvas=get('map');if(!canvas||!canvas.width)return;
    context.lineWidth=weight+1.1;context.strokeStyle=gradient;context.stroke();glow(context,...head,8,color+'a8');
    context.fillStyle='#fff';context.beginPath();context.arc(...head,weight+.6,0,Math.PI*2);context.fill();
   }
+  if(trail.probe)context.setLineDash([]);
  }
  context.globalCompositeOperation='source-over';
  const origin=nodes.find(node=>node.base);if(origin){const progress=(elapsed*.54)%1;context.globalAlpha=.6*(1-progress);context.strokeStyle=origin.color;context.lineWidth=1;context.beginPath();context.arc(origin.point[0],origin.point[1],16+progress*21,0,Math.PI*2);context.stroke();context.globalAlpha=1}
 }
-function animate(stamp){if(!get('map')||state.paused||state.finished||!state.motion)return;
- if(stamp-lastFrame>=32){elapsed+=Math.min(.08,(stamp-lastFrame)/1000);lastFrame=stamp;paintMap()}
+function animate(stamp){
+ if(document.hidden||!get('map')||state.paused||state.finished||!state.motion)return;
+ elapsed+=Math.min(.08,Math.max(0,stamp-lastFrame)/1000);
+ lastFrame=stamp;
+ if(!pendingMap)paintMap();
  frame=requestAnimationFrame(animate);
 }
-function restartAnimation(){cancelAnimationFrame(frame);lastFrame=performance.now();frame=requestAnimationFrame(animate)}
-function resetMap(){
+let pendingMap=0;
+function scheduleMap(){
+ if(!pendingMap)pendingMap=requestAnimationFrame(()=>{pendingMap=0;buildMap()});
+}
+function restartAnimation(){
+ cancelAnimationFrame(frame);
+ if(document.hidden||!get('map')||state.paused||state.finished||!state.motion)return;
+ lastFrame=performance.now();frame=requestAnimationFrame(animate);
+}
+document.addEventListener('visibilitychange',restartAnimation);
+function resetMap(redraw=true){
  const [longitude,latitude]=baseCoords()||[162,20];
  Object.assign(state,{zoom:1,panX:0,panY:0,longitude,latitude});
- buildMap();
+ if(redraw)scheduleMap();
 }
-function zoomBy(factor){state.zoom=clamp(state.zoom*factor,1,globeView?2.5:4);if(state.zoom===1&&!globeView)resetMap();else buildMap()}
+function zoomBy(factor){state.zoom=clamp(state.zoom*factor,1,globeView?2.5:4);if(state.zoom===1&&!globeView)resetMap();else scheduleMap()}
 function chooseMode(mode,button){
  state.mode=mode;
  for(const item of button.parentNode.children)item.classList.toggle('selected',item===button);
  buildMap();
  refreshMapDetails();
 }
-function chooseGlobe(value){state.globe=value;state.city='';resetMap();render()}
+function chooseGlobe(value){state.globe=value;state.city='';resetMap(false);render()}
 function bindMap(){const canvas=get('map');if(!canvas)return;
  canvas.onpointerdown=event=>{canvas.setPointerCapture(event.pointerId);drag={across:event.clientX,level:event.clientY,lon:state.longitude,lat:state.latitude,left:state.panX,top:state.panY}};
  canvas.onpointermove=event=>{
@@ -198,18 +256,19 @@ function bindMap(){const canvas=get('map');if(!canvas)return;
   if(globeView){state.longitude=drag.lon-across*95/radius;state.latitude=clamp(drag.lat+level*85/radius,-84,84)}else{
    const limit=state.zoom*.5-.35;state.panX=clamp(drag.left+across,-width*limit,width*limit);state.panY=clamp(drag.top+level,-height*limit,height*limit);
   }
-  buildMap();
+  scheduleMap();
  };
  canvas.onlostpointercapture=()=>drag=null;
  canvas.onwheel=event=>{if(event.ctrlKey||event.metaKey){event.preventDefault();zoomBy(event.deltaY>0?.92:1.08)}};
  buildMap();restartAnimation();
 }
 function mapPanel(){return `<section class="stage">
+ <canvas id="terrain" aria-hidden="true"></canvas><canvas id="routes" aria-hidden="true"></canvas>
  <canvas id="map" aria-label="近 60 秒连接流向图"></canvas><div class="labels" id="labels"></div>
  <div class="metrics" id="metrics">${metrics(flows)}</div>
  ${state.filter?`<button class="focus-tag map-focus" onclick="go('home')" aria-label="清除地图应用筛选">地图 · <span class="truncate">${escapeHtml(state.filter)}</span>${icon('close',14)}</button>`:''}
  <div class="between mapfoot"><div class="float">${[['all','主要流向'],['down','接收'],['up','发送']].map(([key,label])=>`<button class="${state.mode===key?'selected':''}" onclick="chooseMode('${key}',this)">${key==='all'?'':`<span class="${key==='down'?'mint':'amber'}">${icon(key,15)}</span>`}${label}</button>`).join('')}</div>
- <div class="cluster"><span class="attribution">近 60 秒 · ${snapshot?.cities?'城市 / 地区估算 · <a href="https://db-ip.com" target="_blank" rel="noreferrer" style="color:inherit">DB-IP</a>':'国家 / 地区估算'}</span><div class="float map-tools">
+ <div class="cluster"><span class="attribution"><span style="display:inline-block;width:22px;border-top:1px dashed currentColor;vertical-align:middle"></span> 网络探测　近 60 秒 · ${snapshot?.cities?'城市 / 地区估算 · <a href="https://db-ip.com" target="_blank" rel="noreferrer" style="color:inherit">DB-IP</a>':'国家 / 地区估算'}</span><div class="float map-tools">
  ${action(state.globe?'map':'atlas',state.globe?'切换平面':'切换地球','chooseGlobe(!state.globe)')}
  ${action('minus','缩小','zoomBy(.8)')}${action('plus','放大','zoomBy(1.25)')}${action('locate','复位地图','resetMap()')}
  </div></div></div>

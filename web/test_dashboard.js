@@ -67,3 +67,36 @@ test('city shares use mapped traffic and respect direction, app, privacy and idl
   assert.equal(run(`state.mode='all';state.filter='two';cityStats('a').share`),'100.0%');
   assert.equal(run(`flows.forEach(r=>{r.down=r.up=0});cityStats('a').groups[0].share`),'—');
 });
+
+test('network probes stay separate from ordinary traffic to the same city',()=>{
+  run(`globalThis.mixed=['ICMPv4','ICMPv6','TCP','UDP','ARP'].map(protocol=>displayFlow({
+    protocol,app:'其他流量',region:'CN',ip:'192.0.2.1',service:'-',bytes:4,incoming:true}))`);
+  assert.equal(run(`mixed.map(r=>r.app).join()`),'网络探测,网络探测,其他流量,其他流量,其他流量');
+  assert.equal(run(`mixed[0].protocol`),'ICMPv4');
+  assert.equal(run(`mixed.filter(r=>r.probe).length`),2);
+  assert.equal(run(`mixed.reduce((n,r)=>n+volume(r),0)`),20);
+});
+
+test('separate canvases for terrain, routes and animation',()=>{
+  assert.equal(run(`(mapPanel().match(/<canvas/g)||[]).length`),3);
+});
+
+test('animation follows frame timestamps, stops when hidden and coalesces input',()=>{
+  const source=fs.readFileSync(ui+'map.js','utf8');
+  let draws=0, builds=0;
+  const queue=new Map(); let id=0;
+  const env=vm.createContext({
+    document:{hidden:false,addEventListener(){}},get:()=>({}),state:{motion:true},
+    frame:0,elapsed:0,lastFrame:0,performance:{now:()=>0},
+    requestAnimationFrame:fn=>{queue.set(++id,fn);return id},cancelAnimationFrame:key=>queue.delete(key),
+    paintMap:()=>draws++,buildMap:()=>builds++
+  });
+  vm.runInContext(source.slice(source.indexOf('function animate('),source.indexOf('function resetMap(')),env);
+  const tick=t=>{const batch=[...queue.values()];queue.clear();batch.forEach(fn=>fn(t))};
+  env.restartAnimation();tick(8);tick(16);tick(24);
+  assert.equal(draws,3);
+  env.document.hidden=true;tick(32);assert.equal(queue.size,0);
+  env.document.hidden=false;env.state.paused=true;
+  env.scheduleMap();env.scheduleMap();tick(40);
+  assert.equal(builds,1);assert.equal(queue.size,0);
+});

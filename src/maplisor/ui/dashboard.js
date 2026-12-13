@@ -295,7 +295,7 @@ function showFlow(index) {
   drawer('连接快照',`<div class="cluster head-row">${badge(row.app,true)}<h3>${escapeHtml(row.app)}</h3></div>
     <div class="endpoint"><div class="flex">${icon('monitor')}本机 <span class="mono dim">${address(row.local,row.source)}</span></div>
     <span class="arrow">${row.incoming?'↑ 接收':'↓ 发送'}</span><div class="flex">${icon('pin')}${escapeHtml(cityName(row.region))} <span class="mono dim">${address(row.ip,row.port)}</span></div></div>
-    ${item('应用依据',row.attribution==='systemd'?'系统服务 · 套接字归属':row.app==='未识别应用'?'未匹配到进程或服务':snapshot.offline?'离线文件':row.app==='其他流量'?'非应用流量':'采集进程')}
+    ${item('应用依据',row.probe?'ICMP 协议分类 · 含控制与差错通知':row.attribution==='systemd'?'系统服务 · 套接字归属':row.app==='未识别应用'?'未匹配到进程或服务':snapshot.offline?'离线文件':row.app==='其他流量'?'非应用流量':'采集进程')}
     ${item('服务商分组',escapeHtml(row.network))}${item('远端网络（主机名推断）',escapeHtml(remoteNetwork(row)))}
     ${item('主机名',privateText(row.domain))}${item('协议 / 服务',escapeHtml(row.protocol+' · '+row.service))}${item('最后活动',row.age?`${row.age} 秒前`:'本秒')}
     ${item('接收速率',speed(row.down,'down'))}${item('发送速率',speed(row.up,'up'))}
@@ -388,13 +388,19 @@ function chooseSource({adapters,preferred,error}) {
     <p class="small">不自动定位本机。远端位置按国家或地区估算。</p></section></div>`;
   get('adapter').replaceChildren(...adapters.map(name=>new Option(name,name,false,name===preferred)));
 }
+function displayFlow(row){
+  const probe=/^ICMP(?:v[46])?$/i.test(row.protocol);
+  return {...row,probe,app:probe?'网络探测':row.app,service:probe?'网络探测':row.service,
+    region:cityPoints.has(row.cityKey)?row.cityKey:row.region,
+    network:serviceGroup(row),host:hostname(row),down:row.incoming?row.bytes:0,up:row.incoming?0:row.bytes};
+}
 window.receive=(event,data)=>{
   if(event==='choose'){chooseSource(data);return}
   if(event==='start'){rates.clear();state.app=''}
   const pauseChanged=state.paused!==data.paused||state.finished!==data.finished;
   snapshot=data;state.paused=data.paused;state.finished=data.finished;
   setCities(data.cities);
-  flows=data.flows.map(row=>({...row,region:cityPoints.has(row.cityKey)?row.cityKey:row.region,network:serviceGroup(row),host:hostname(row),down:row.incoming?row.bytes:0,up:row.incoming?0:row.bytes}));
+  flows=data.flows.map(displayFlow);
   apps=appGroups(flows);recordRates(data);
   if(!state.app)state.app=apps[0]?.app||'';
   if(event==='start')go('home');else refresh();
@@ -409,5 +415,5 @@ document.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||!snapshot)return;
   if(get('overlay').firstChild)closeDrawer();else if(state.city&&get('map'))inspectCity('');else if(state.page!=='home')go('home');else resetMap();
 });
-window.addEventListener('resize',()=>{buildMap();drawChart()});
+window.addEventListener('resize',()=>{if(get('map'))scheduleMap();drawChart()});
 send('ready');
