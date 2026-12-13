@@ -21,6 +21,31 @@ class Cities(unittest.TestCase):
         self.assertIsNone(server.city_record(None))
 
 
+class PrivateProxy(AioHTTPTestCase):
+    async def get_application(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        frame = Path(temp.name) / "snapshot.json"
+        frame.write_text('{"second":1,"flows":[]}')
+        return server.application(frame, None, False, proxy_host="node.example:6080")
+
+    async def test_no_password(self):
+        headers = {"Host": "node.example:6080"}
+        for path in ("/", "/api/live"):
+            self.assertEqual((await self.client.get(path)).status, 403)
+            for extra in ({}, {"Authorization": "Basic invalid"}):
+                response = await self.client.get(path, headers=headers | extra)
+                self.assertEqual(response.status, 200)
+                self.assertNotIn("WWW-Authenticate", response.headers)
+        headers["Sec-Fetch-Site"] = "cross-site"
+        self.assertEqual((await self.client.get("/api/live", headers=headers)).status, 403)
+
+    def test_explicit_mode_required(self):
+        for password in (None, ""):
+            with self.assertRaises(ValueError):
+                server.application(None, password, False)
+
+
 class Dashboard(AioHTTPTestCase):
     async def get_application(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -16,7 +16,7 @@ umask 027
 python3 web/server.py --web-dir /run/maplisor-feed --password-file /path/to/private/password --port 6080 --locate
 ```
 
-只监听 `127.0.0.1`，用户名 `maplisor`。请通过受限网络 HTTPS 反向代理访问，不要公开快照目录。所有页面和 API 均需认证。快照包含地址，固定文件原子替换，不存储原始数据包。网页暂停只冻结当前标签页，不影响其他用户；网卡由服务端指定，网页不能打开服务器文件。`--locate` 可选：服务端启动后及每六小时向 `ipinfo.io/json` 查询自身公网出口的近似城市与坐标，不提交连接列表。失败时保留上次结果并重试，首次失败显示未定位，可手动选地区。测试：`python3 -B -m unittest discover -s web`。
+只监听 `127.0.0.1`，用户名 `maplisor`。请通过受限网络 HTTPS 反向代理访问，不要公开快照目录。使用 `--password-file` 时页面与 API 均需认证。仅在已有受限网络代理（例如 Tailscale Serve）时，可将 `--password-file /path/to/private/password` 替换为 `--no-auth-host node.example.ts.net:6080`，填写代理保留的实际 Host（含非默认端口）。两者必选其一。免密模式下所有能访问该入口的设备以及能向本机回环发送对应 Host 的进程都能读取连接数据；Host 校验不代替身份认证，勿通过公网或 Funnel 暴露。快照包含地址，固定文件原子替换，不存储原始数据包。网页暂停只冻结当前标签页，不影响其他用户；网卡由服务端指定，网页不能打开服务器文件。`--locate` 可选：服务端启动后及每六小时向 `ipinfo.io/json` 查询自身公网出口的近似城市与坐标，不提交连接列表。失败时保留上次结果并重试，首次失败显示未定位，可手动选地区。测试：`python3 -B -m unittest discover -s web`。
 
 
 Maplisor 是 Sniffnet 的地图版桌面前端，用来查看应用正在与哪些国家或地区通信，以及每秒收发了多少数据。

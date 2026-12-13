@@ -1,4 +1,4 @@
-"""Authenticated, read-only Maplisor frontend. Run separately from the collector."""
+"""Read-only Maplisor frontend. Run separately from the collector."""
 import argparse
 import base64
 import asyncio
@@ -197,10 +197,15 @@ def document():
     return f"{template}<style>{css}</style><script>{js}</script></body></html>"
 
 
-def application(frame, password, locate, city_db=None):
-    if len(password) < 16:
-        raise ValueError("Use at least 16 characters for the dashboard password")
-    expected = b"Basic " + base64.b64encode(b"maplisor:" + password.encode("ascii"))
+def application(frame, password, locate, city_db=None, *, proxy_host=None):
+    expected = None
+    if proxy_host is not None:
+        if password is not None or not re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", proxy_host):
+            raise ValueError("Specify only the trusted proxy host[:port] for passwordless access")
+    else:
+        if not password or len(password) < 16:
+            raise ValueError("Use at least 16 characters for the dashboard password")
+        expected = b"Basic " + base64.b64encode(b"maplisor:" + password.encode("ascii"))
     html = document()
     origin = None
 
@@ -227,7 +232,10 @@ def application(frame, password, locate, city_db=None):
 
     @web.middleware
     async def guard(request, handler):
-        if not hmac.compare_digest(request.headers.get("Authorization", "").encode(), expected):
+        if proxy_host is not None:
+            if request.headers.get("Host", "").lower() != proxy_host.lower():
+                raise web.HTTPForbidden()
+        elif expected is None or not hmac.compare_digest(request.headers.get("Authorization", "").encode(), expected):
             raise web.HTTPUnauthorized(headers={"WWW-Authenticate": 'Basic realm="Maplisor"'})
         if request.path == "/api/live" and request.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):
             raise web.HTTPForbidden()
@@ -260,10 +268,14 @@ def application(frame, password, locate, city_db=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web-dir", type=Path, required=True)
-    parser.add_argument("--password-file", type=Path, required=True)
+    access = parser.add_mutually_exclusive_group(required=True)
+    access.add_argument("--password-file", type=Path)
+    access.add_argument("--no-auth-host", metavar="HOST[:PORT]",
+                        help="Disable Basic auth behind a private proxy preserving this Host header")
     parser.add_argument("--port", type=int, default=6080)
     parser.add_argument("--locate", action="store_true", help="Look up server IP via ipinfo.io")
     args = parser.parse_args()
-    app = application(args.web_dir / "snapshot.json", args.password_file.read_text().strip(), args.locate,
-                      os.environ.get("MAPLISOR_CITY_DB"))
+    password = args.password_file.read_text().strip() if args.password_file else None
+    app = application(args.web_dir / "snapshot.json", password, args.locate,
+                      os.environ.get("MAPLISOR_CITY_DB"), proxy_host=args.no_auth_host)
     web.run_app(app, host="127.0.0.1", port=args.port, access_log=None)
