@@ -3,6 +3,7 @@
 
 # Explicitly allow files
 !src/**/*.rs
+!src/maplisor/ui/*
 !lib/**/*.rs
 !lib/**/Cargo.toml
 !lib/**/README.md

@@ -17,18 +17,9 @@ pub(crate) struct Args {
     /// Start sniffing packets from the supplied network adapter
     #[arg(short, long, value_name = "NAME", default_missing_value = CONF.device.device_name.as_str(), num_args = 0..=1)]
     adapter: Option<String>,
-    #[cfg(target_os = "macos")]
-    #[arg(long, help = "Open the Maplisor desktop dashboard")]
-    pub maplisor: bool,
-    #[cfg(target_os = "macos")]
-    #[arg(
-        long,
-        help = "Open a capture file in Maplisor",
-        requires = "maplisor",
-        conflicts_with = "adapter",
-        value_name = "FILE"
-    )]
-    pub pcap: Option<String>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[command(flatten)]
+    pub ui: InterfaceArgs,
     /// Print the path to the configuration file
     #[arg(short, long, exclusive = true)]
     config_path: bool,
@@ -41,8 +32,36 @@ pub(crate) struct Args {
     restore_default: bool,
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[derive(clap::Args, Debug)]
+pub(crate) struct InterfaceArgs {
+    #[arg(long, help = "Open the Maplisor desktop dashboard")]
+    maplisor: bool,
+    #[cfg(target_os = "linux")]
+    #[arg(long, conflicts_with_all = ["maplisor", "pcap"], help = "Open the original Sniffnet desktop instead of Maplisor")]
+    classic: bool,
+    #[cfg_attr(target_os = "macos", arg(requires = "maplisor"))]
+    #[arg(
+        long,
+        help = "Open a capture file in Maplisor",
+        conflicts_with = "adapter",
+        value_name = "FILE"
+    )]
+    pub pcap: Option<String>,
+}
+
 impl Args {
+    #[cfg(target_os = "linux")]
+    pub fn use_maplisor(&self) -> bool {
+        !self.ui.classic
+    }
+
     #[cfg(target_os = "macos")]
+    pub fn use_maplisor(&self) -> bool {
+        self.ui.maplisor
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub fn adapter(&self) -> Option<&str> {
         self.adapter.as_deref()
     }
@@ -133,6 +152,51 @@ mod tests {
     use crate::notifications::types::notifications::Notifications;
     use crate::report::types::sort_type::SortType;
     use crate::{Language, Sniffer, StyleType};
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    #[serial]
+    fn maplisor_launch_modes() -> Result<(), clap::Error> {
+        use super::Args;
+        use clap::Parser;
+
+        let _cleanup = Sniffer::new(Conf::default());
+        for args in [vec!["sniffnet"], vec!["sniffnet", "--adapter", "eth0"]] {
+            assert_eq!(
+                Args::try_parse_from(args)?.use_maplisor(),
+                cfg!(target_os = "linux")
+            );
+        }
+        assert!(
+            Args::try_parse_from(["sniffnet", "--maplisor", "--pcap", "test.pcap"])?.use_maplisor()
+        );
+        assert!(
+            Args::try_parse_from([
+                "sniffnet",
+                "--maplisor",
+                "--pcap",
+                "test.pcap",
+                "--adapter",
+                "eth0"
+            ])
+            .is_err()
+        );
+        #[cfg(target_os = "linux")]
+        {
+            assert!(Args::try_parse_from(["sniffnet", "--pcap", "test.pcap"])?.use_maplisor());
+            assert!(
+                !Args::try_parse_from(["sniffnet", "--classic", "--adapter", "eth0"])?
+                    .use_maplisor()
+            );
+            assert!(Args::try_parse_from(["sniffnet", "--classic", "--maplisor"]).is_err());
+            assert!(
+                Args::try_parse_from(["sniffnet", "--classic", "--pcap", "test.pcap"]).is_err()
+            );
+        }
+        #[cfg(target_os = "macos")]
+        assert!(Args::try_parse_from(["sniffnet", "--pcap", "test.pcap"]).is_err());
+        Ok(())
+    }
 
     #[test]
     #[serial]

@@ -1,16 +1,15 @@
 mod capture;
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+mod platform;
 
 use self::capture::{Capture, Source};
 use crate::cli::Args;
 use crate::gui::types::conf::Conf;
 use serde::{Deserialize, Serialize};
 use std::error::Error;
-use std::time::{Duration, Instant};
-use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::{Window, WindowId};
+use std::path::PathBuf;
+use std::time::Duration;
 use wry::{NewWindowResponse, WebView, WebViewBuilder};
 
 const DOCUMENT: &str = concat!(
@@ -38,59 +37,40 @@ enum Command {
 
 struct Dashboard {
     webview: Option<WebView>,
-    window: Option<Window>,
-    proxy: EventLoopProxy<Command>,
     conf: Conf,
     initial: Option<Source>,
     capture: Option<Capture>,
-    error: Option<Box<dyn Error>>,
 }
 
 pub fn run(conf: Conf, args: &Args) -> Result<(), Box<dyn Error>> {
-    let event_loop = EventLoop::<Command>::with_user_event().build()?;
     let initial = args
+        .ui
         .pcap
         .clone()
         .map(Source::File)
         .or_else(|| args.adapter().map(|name| Source::Adapter(name.to_owned())));
-    let mut dashboard = Dashboard {
+    platform::run(Dashboard {
         webview: None,
-        window: None,
-        proxy: event_loop.create_proxy(),
         conf,
         initial,
         capture: None,
-        error: None,
-    };
-    event_loop.run_app(&mut dashboard)?;
-    dashboard.error.map_or(Ok(()), Err)
+    })
+}
+
+fn webview<'window>(send: impl Fn(Command) + 'static) -> WebViewBuilder<'window> {
+    WebViewBuilder::new()
+        .with_html(DOCUMENT)
+        .with_incognito(true)
+        .with_navigation_handler(|url| url == "about:blank")
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_ipc_handler(move |request| {
+            if let Ok(command) = serde_json::from_str(request.body()) {
+                send(command);
+            }
+        })
 }
 
 impl Dashboard {
-    fn open(&mut self, events: &ActiveEventLoop) -> Result<(), Box<dyn Error>> {
-        let window = events.create_window(
-            Window::default_attributes()
-                .with_title("Maplisor")
-                .with_inner_size(LogicalSize::new(1440, 900))
-                .with_min_inner_size(LogicalSize::new(760, 660)),
-        )?;
-        let proxy = self.proxy.clone();
-        let webview = WebViewBuilder::new()
-            .with_html(DOCUMENT)
-            .with_incognito(true)
-            .with_navigation_handler(|url| url == "about:blank")
-            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-            .with_ipc_handler(move |request| {
-                if let Ok(command) = serde_json::from_str(request.body()) {
-                    let _ = proxy.send_event(command);
-                }
-            })
-            .build(&window)?;
-        self.window = Some(window);
-        self.webview = Some(webview);
-        Ok(())
-    }
-
     fn emit(&self, event: &str, payload: &impl Serialize) {
         if let Some(view) = &self.webview
             && let Ok(json) = serde_json::to_string(payload)
@@ -123,19 +103,8 @@ impl Dashboard {
             Err(error) => self.choose_source(Some(&error)),
         }
     }
-}
 
-impl ApplicationHandler<Command> for Dashboard {
-    fn resumed(&mut self, events: &ActiveEventLoop) {
-        if self.window.is_none()
-            && let Err(error) = self.open(events)
-        {
-            self.error = Some(error);
-            events.exit();
-        }
-    }
-
-    fn user_event(&mut self, _: &ActiveEventLoop, command: Command) {
+    fn handle(&mut self, command: Command, pick_file: impl FnOnce() -> Option<PathBuf>) {
         match command {
             Command::Ready => match self.initial.take() {
                 Some(source) => self.start(source),
@@ -145,10 +114,7 @@ impl ApplicationHandler<Command> for Dashboard {
                 self.start(Source::Adapter(name));
             }
             Command::Import if self.capture.is_none() => {
-                if let Some(file) = rfd::FileDialog::new()
-                    .add_filter("PCAP", &["pcap", "pcapng", "cap"])
-                    .pick_file()
-                {
+                if let Some(file) = pick_file() {
                     self.start(Source::File(file.to_string_lossy().into_owned()));
                 }
             }
@@ -164,25 +130,17 @@ impl ApplicationHandler<Command> for Dashboard {
         }
     }
 
-    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        if matches!(event, WindowEvent::CloseRequested) {
-            self.capture = None;
-            events.exit();
-        }
+    fn poll_delay(&self) -> Option<Duration> {
+        self.capture
+            .as_ref()?
+            .poll_delay_ms()
+            .map(Duration::from_millis)
     }
 
-    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+    fn poll(&mut self) {
         let Some(capture) = &mut self.capture else {
-            events.set_control_flow(ControlFlow::Wait);
             return;
         };
-        let Some(delay) = capture.poll_delay_ms() else {
-            events.set_control_flow(ControlFlow::Wait);
-            return;
-        };
-        events.set_control_flow(ControlFlow::WaitUntil(
-            Instant::now() + Duration::from_millis(delay),
-        ));
         match capture.poll() {
             Ok(true) => {
                 let frame = capture.snapshot();

@@ -6,11 +6,28 @@ Maplisor 是 Sniffnet 的地图版桌面前端，用来查看应用正在与哪�
 
 ## 从源码编译部署
 
-本仓库只提供源码，不单独发布 GitHub Release、安装包或容器镜像。Maplisor 界面目前仅支持 **macOS**，不带 `--maplisor` 参数时仍打开 Sniffnet 原版界面。
+本仓库只提供源码，不单独发布 GitHub Release、安装包或容器镜像。Linux 和 macOS 使用同一套 Maplisor 页面，直接编译进 `sniffnet`，无需安装 Node.js 或启动 Web 服务。
 
-编译前请安装 Xcode Command Line Tools（`xcode-select --install`）和包含 Cargo 的 [Rust 稳定版工具链](https://www.rust-lang.org/tools/install)。界面资源随程序编译，无需安装 Node.js 或启动 Web 服务。
+### Linux
 
-在包含 Maplisor 的仓库根目录执行：
+Linux 默认打开 Maplisor，原来的 `sniffnet` 和 `sniffnet --adapter eth0` 启动方式不变。要打开原版 Sniffnet 界面，添加 `--classic`。
+
+安装 [Rust 稳定版工具链](https://www.rust-lang.org/tools/install) 和系统依赖。以 Debian 12 为例，在仓库根目录执行：
+
+```sh
+sudo apt-get update
+sudo apt-get install -y build-essential pkg-config libpcap-dev libasound2-dev libfontconfig1-dev libxkbcommon-x11-0 libwebkit2gtk-4.1-dev fonts-noto-cjk
+cargo build --locked --release -p sniffnet
+./target/release/sniffnet
+```
+
+如果原来使用 Docker，在仓库根目录执行 `docker build -t sniffnet-maplisor:local .`，将原有启动配置中的镜像替换为这个本地镜像。容器入口仍是 `sniffnet`，保留原有的显示会话挂载、网络配置和抓包权限即可。
+
+与上游一样，Linux 需要可用的 X11 或 Wayland 图形会话。通过 Tailscale 访问已有远程桌面时，继续使用原来的连接方式。程序本身不监听网页端口，仅有 Tailscale 网络连接不能直接在浏览器里打开桌面窗口。
+
+### macOS
+
+安装 Xcode Command Line Tools（`xcode-select --install`）和 Rust 稳定版工具链。macOS 保留原版默认入口，通过 `--maplisor` 打开新界面：
 
 ```sh
 cargo build --locked --release -p sniffnet
@@ -21,14 +38,14 @@ cargo build --locked --release -p sniffnet
 
 ## 选择数据源
 
-启动后可以选择网络接口，也可以打开已有的 PCAP 文件。两种方式也可以通过命令行直接指定：
+启动后可以选择网络接口，也可以打开已有的 PCAP 文件。以 Linux 为例，以下两条命令分别指定实时接口和离线文件：
 
 ```sh
-./target/release/sniffnet --maplisor --adapter en0
-./target/release/sniffnet --maplisor --pcap /path/to/capture.pcap
+./target/release/sniffnet --adapter eth0
+./target/release/sniffnet --pcap /path/to/capture.pcap
 ```
 
-将 `en0` 换成实际接口名。实时监测需要当前用户有访问 macOS 抓包设备（BPF）的权限。没有权限时可先导入有读取权限的 PCAP 文件，无需以管理员身份运行桌面程序。
+请把 `eth0` 换成实际接口名。macOS 在命令中加上 `--maplisor`，例如 `./target/release/sniffnet --maplisor --adapter en0`。实时监测沿用 Sniffnet 的系统抓包权限要求；没有权限时可以先导入可读的 PCAP 文件。
 
 ## 如何读图
 

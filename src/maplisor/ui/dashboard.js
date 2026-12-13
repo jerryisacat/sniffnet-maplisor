@@ -270,7 +270,7 @@ function chooseSource({adapters,preferred,error}) {
   const permission=/permission|not permitted|access denied|privileges/i.test(error||'');
   get('page').innerHTML=`<div class="chooser"><section class="box source-card"><span class="mint">${icon('atlas',34)}</span>
     <h2>查看网络连接</h2><p>选择网络接口开始监测，或打开已有的抓包文件。</p>
-    ${error?`<div role="alert">${escapeHtml(error)}${permission?'<br>当前用户没有抓包权限。可配置 BPF 访问权限后重试，或导入 PCAP。':''}</div>`:''}
+    ${error?`<div role="alert">${escapeHtml(error)}${permission?'<br>当前用户没有抓包权限。请检查系统或容器的抓包权限，或导入 PCAP。':''}</div>`:''}
     ${item('网络接口','<select id="adapter" aria-label="网络接口"></select>')}${item('本机位置',locationSelect('anchor'))}
     <div class="cluster"><button class="btn primary" ${adapters.length?'':'disabled'} onclick="send('adapter',{name:get('adapter').value})">开始监测</button><button class="btn" onclick="send('import')">打开 PCAP</button></div>
     <p class="small">不自动定位本机。远端位置按国家或地区估算。</p></section></div>`;
