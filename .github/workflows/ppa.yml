@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   source:
+    if: github.repository == 'GyulyVGC/sniffnet'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

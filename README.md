@@ -1,202 +1,42 @@
-<div align="center">
-<picture>
-<img alt="" title="Sniffnet" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/header_repository.png" width="95%"/>
-</picture>
+# Maplisor
 
-<a href="#download"><img alt="" title="Download" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/download.svg"/></a>
-<a href="https://github.com/GyulyVGC/sniffnet/blob/main/ROADMAP.md"><img alt="" title="Roadmap" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/roadmap.svg"/></a>
-<a href="https://sniffnet.app"><img alt="" title="Website" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/website.svg"/></a>
-<a href="https://sniffnet.app/wiki/"><img alt="" title="Wiki" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/wiki.svg"/></a>
+Maplisor 是 Sniffnet 的地图版桌面前端，用来查看应用正在与哪些国家或地区通信，以及每秒收发了多少数据。
 
-Application to comfortably monitor your network traffic.<br>
-Cross-platform. Intuitive. Reliable.
+本仓库继承自 [GyulyVGC/sniffnet](https://github.com/GyulyVGC/sniffnet)，不是上游官方发行版。应用代码仅对前端做了定制，包括桌面窗口、地图、图表及其数据适配层。抓包、协议解析、应用识别和流量统计沿用 Sniffnet 的原有实现。
 
-Translated in:<br>
-🇨🇳 🇩🇪 🇫🇷 🇷🇺 🇵🇹 🇪🇦 🇮🇹 🇵🇱 [+&nbsp;20&nbsp;more&nbsp;languages](https://github.com/GyulyVGC/sniffnet/issues/60)
-</div>
+## 从源码编译部署
 
-<p>
-<picture>
-<img alt="" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/hr.png" width="100%"/>
-</picture>
-</p>
+本仓库只提供源码，不单独发布 GitHub Release、安装包或容器镜像。Maplisor 界面目前仅支持 **macOS**，不带 `--maplisor` 参数时仍打开 Sniffnet 原版界面。
 
-<div align="center">
-<img alt="" title="Overview page" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/pages/overview.png" width="95%"/>
-<img alt="" title="Inspect page" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/pages/inspect.png" width="47%"/>
-<img alt="" title="Notifications page" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/pages/notifications.png" width="47%"/>
-<img alt="" title="Custom theme" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/pages/deep_cosmos.png" width="47%"/>
-<img alt="" title="Thumbnail mode" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/pages/thumbnail.png" width="47%"/>
-</div>
+编译前请安装 Xcode Command Line Tools（`xcode-select --install`）和包含 Cargo 的 [Rust 稳定版工具链](https://www.rust-lang.org/tools/install)。界面资源随程序编译，无需安装 Node.js 或启动 Web 服务。
 
-<p>
-<picture>
-<img alt="" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/hr.png" width="100%"/>
-</picture>
-</p>
-
-## _Support Sniffnet's development_ 💖
-
-<i>Sniffnet is completely free, open-source software which needs lots of effort and time to develop and maintain.
-
-If you appreciate Sniffnet, [sponsor the project](https://github.com/sponsors/GyulyVGC) to support its [growth](https://github.com/GyulyVGC/sniffnet/blob/main/ROADMAP.md).
-
-For sponsorship inquiries, feel free to reach out at `sponsor@sniffnet.app`.
-
-A special shout-out to these awesome organizations and folks who are sponsoring Sniffnet:</i>
-
-<table><tr><td>
-<a href="https://www.recall.ai/careers?ashby_jid=7b02811e-bc91-4ef2-925d-f56a5acac13b&utm_source=github&utm_medium=sponsorship&utm_campaign=sniffnet" title="recall.ai">
-<img height="60" src="https://github.com/user-attachments/assets/5b46a13e-19e5-4924-9801-f142b651cf49" />
-</a><br>
-<blockquote><i>Processing over 3TB/s of video at peak load, <a href="https://www.recall.ai/careers?ashby_jid=7b02811e-bc91-4ef2-925d-f56a5acac13b&utm_source=github&utm_medium=sponsorship&utm_campaign=sniffnet">now hiring in SF</a></i></blockquote>
-</td></tr></table>
-
-<p>
-<a href="https://nlnet.nl" title="NLnet"><img src="https://nlnet.nl/hex/vault/NLnet.greycutout.hex.svg" width="60px" alt="NLnet"/></a>&nbsp;&nbsp;
-<a href="https://www.coderabbit.ai/?utm_source=cr_org&utm_medium=github" title="CodeRabbit"><img src="https://avatars.githubusercontent.com/u/132028505?s=200&v=4" width="60px" alt="CodeRabbit"/></a>&nbsp;&nbsp;
-<a href="https://ipinfo.io" title="IPinfo"><img src="https://avatars.githubusercontent.com/ipinfo?v=4" width="60px" alt="IPinfo"/></a>&nbsp;&nbsp;
-<a href="https://ipapi.is/?ref=sniffnet" title="ipapi.is"><img src="https://github.com/user-attachments/assets/8288a746-9946-447a-bf7a-47f582b5c647" width="60px" alt="ipapi.is"/></a>&nbsp;&nbsp;
-<a href="https://github.com/Cthulu201" title="Cthulu201"><img src="https://avatars.githubusercontent.com/Cthulu201?v=4" width="60px" alt="Cthulu201"/></a>&nbsp;&nbsp;
-<a href="https://github.com/ZEROF" title="ZEROF"><img src="https://avatars.githubusercontent.com/ZEROF?v=4" width="60px" alt="ZEROF"/></a>&nbsp;&nbsp;
-<a href="https://www.janwalter.org/" title="Jan Walter"><img src="https://avatars.githubusercontent.com/wahn?v=4" width="60px" alt="Jan Walter"/></a>
-<a href="https://linktr.ee/golanbenoni" title="Golan Ben-Oni"><img src="https://ugc.production.linktr.ee/eed0c0ea-b302-4286-b940-1e4740d4f54d_84D5JxCc-400x400.jpeg?io=true&size=avatar-v3_0" width="60px" alt="Golan Ben-Oni"/></a>
-</p>
-
-## Download
-
-<picture><img height="28px" alt="" title="Downloads count" src="https://raw.githubusercontent.com/sniffnet/sniffnet.github.io/main/assets/img/badges/downloads_badge.svg"/></picture>
-<a href="https://github.com/GyulyVGC/sniffnet/releases/latest"><img height="28px" alt="" title="Latest version" src="https://raw.githubusercontent.com/sniffnet/sniffnet.github.io/main/assets/img/badges/version_badge.svg"/></a>
-
-<table>
-  <tr>
-    <td>
-      <picture><img alt="Windows" title="Windows" height="85px" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/windows.svg"/></picture>
-    </td>
-    <td>
-      <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_Windows_x64.msi">x64</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_Windows_arm64.msi">arm64</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_Windows_x86.msi">x86</a>
-    </td>
-  </tr>
-  <tr>
-    <td>
-      <picture><img alt="macOS" title="macOS" height="85px" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/macos.svg"/></picture>
-    </td>
-    <td>
-      <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_macOS_AppleSilicon.dmg">Apple silicon</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_macOS_Intel.dmg">Intel</a>
-    </td>
-  </tr>
-  <tr>
-    <td>
-      <picture><img alt="Linux" title="Linux" height="85px" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/linux.svg"/></picture>
-    </td>
-    <td>
-      DEB: <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxDEB_amd64.deb">amd64</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxDEB_arm64.deb">arm64</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxDEB_i386.deb">i386</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxDEB_armhf.deb">armhf</a><br>
-      RPM: <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxRPM_x86_64.rpm">x86_64</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxRPM_aarch64.rpm">aarch64</a><br>
-      AppImage: <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxAppImage_amd64.AppImage">amd64</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxAppImage_arm64.AppImage">arm64</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxAppImage_i386.AppImage">i386</a> | <a href="https://github.com/GyulyVGC/sniffnet/releases/latest/download/Sniffnet_LinuxAppImage_armhf.AppImage">armhf</a>
-    </td>
-  </tr>
-</table>
-
-Links in the table above will download the latest version of Sniffnet directly from [GitHub releases](https://github.com/GyulyVGC/sniffnet/releases). <br>
-Not what you're looking for? Check out [alternative installation methods](https://sniffnet.app/wiki/alternative-installation-methods/).
-
-> [!NOTE]
->
-> Remember to also install the [required dependencies](https://sniffnet.app/wiki/required-dependencies/) for your operating system.
-
-## Features
-
-- 💻 choose a **network adapter** of your PC to inspect
-- 🏷️ select a set of **filters** to apply to the observed traffic
-- 📁 **import** and **export** comprehensive capture reports as **PCAP** files
-- 📡 collect and analyze **IPFIX flow data** exported by other devices
-- 📊 view overall **statistics** about your Internet traffic
-- 📈 view **real-time charts** of traffic intensity
-- 🏠 identify connections in your **local network**
-- 🌍 discover the **geographical location** of remote hosts
-- 🌐 find out **domain name** and **ASN** of the hosts you are exchanging traffic with
-- 📖 identify **6000+ upper-layer services**, protocols, trojans, and worms
-- 🎮 see which **programs** are using network bandwidth
-- ⭐ save your **favorite** network hosts, services, and programs
-- 📌 keep an eye on your network even when the application is **minimized**
-- 🔎 search and **inspect** each of your network connections in real time
-- 🔉 set custom **notifications** for specific network events
-- 🚫 import custom **IP blacklists** to highlight potentially dangerous connections
-- 🎨 choose the **style** that suits you best, with support for custom themes
-
-## User manual
-
-Do you want to **learn more**? <br>
-Check out the [**Sniffnet Wiki**](https://sniffnet.app/wiki/), a comprehensive manual to help you
-thoroughly master the application from a basic setup to the most advanced functionalities. <br>
-The Wiki includes step-by-step guides, tips, examples of usage, and answers to frequent questions.
-
-<p align="center">
-<a href="https://sniffnet.app/wiki/">
-<img alt="" title="Sniffnet Wiki" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/logos/wiki/wikilogo.svg" width="300px"/>
-</a>
-</p>
-
-## Troubleshooting
-
-<details>
-
-  <summary>See details</summary>
-
-### Missing dependencies
-
-Most of the errors that may arise are likely due to your system missing dependencies
-required to correctly analyze a network adapter. <br>
-Check the [required dependencies page](https://sniffnet.app/wiki/required-dependencies/)
-for instructions on how to proceed depending on your operating system.
-
-### Rendering problems
-
-In some circumstances, especially if you are running on an old architecture or your graphical drivers are not updated,
-the `wgpu` default renderer used by [iced](https://github.com/iced-rs/iced)
-may manifest bugs (the interface glitches, color gradients are unsupported, or some icons are completely black). <br>
-In these cases you can set an environment variable to switch to the `tiny-skia` renderer,
-a CPU-only software renderer that should work properly on every environment:
+在包含 Maplisor 的仓库根目录执行：
 
 ```sh
-ICED_BACKEND=tiny-skia
+cargo build --locked --release -p sniffnet
+./target/release/sniffnet --maplisor
 ```
 
-### ***In any case, don't hesitate to [open an issue](https://github.com/GyulyVGC/sniffnet/issues/new/choose), and I will do my best to help you!***
+`--release` 是 Cargo 的本地优化编译选项，不会上传或发布任何文件。更新源码后，重新执行上述命令即可。
 
-</details>
+## 选择数据源
 
-## Acknowledgements
+启动后可以选择网络接口，也可以打开已有的 PCAP 文件。两种方式也可以通过命令行直接指定：
 
-- A big shout-out to [all the contributors](https://github.com/GyulyVGC/sniffnet/blob/main/CONTRIBUTORS.md) of Sniffnet!
-- The graphical user interface has been realized with [iced](https://github.com/iced-rs/iced), a cross-platform GUI library for Rust focused on simplicity and type-safety
-- IP geolocation and ASN data are provided by [MaxMind](https://www.maxmind.com)
-- Free code signing for Windows Installer is provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
-- Last but not least, thanks to every single stargazer: all forms of support made it possible to keep improving Sniffnet!
+```sh
+./target/release/sniffnet --maplisor --adapter en0
+./target/release/sniffnet --maplisor --pcap /path/to/capture.pcap
+```
 
-## Stay in the loop
+将 `en0` 换成实际接口名。实时监测需要当前用户有访问 macOS 抓包设备（BPF）的权限。没有权限时可先导入有读取权限的 PCAP 文件，无需以管理员身份运行桌面程序。
 
-Wait... there's more!<br>Sniffnet is rapidly evolving, and new features are added on a regular basis.<br>
-Follow the <a href="https://sniffnet.app/news/"><b>news</b></a> and Sniffnet socials to never miss an update.
+## 如何读图
 
-<table align="center">
-  <tr>
-    <td>
-      <a href="https://bsky.app/profile/sniffnet.app"><img width="48" height="48" alt="Bluesky" title="Bluesky" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/bluesky.svg"/></a>
-    </td>
-    <td>
-      <a href="https://www.linkedin.com/company/sniffnet"><img width="48" height="48" alt="LinkedIn" title="LinkedIn" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/linkedin.svg"/></a>
-    </td>
-    <td>
-      <a href="https://mastodon.social/@sniffnet"><img width="48" height="48" alt="Mastodon" title="Mastodon" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/mastodon.svg"/></a>
-    </td>
-    <td>
-      <a href="https://t.me/sniffnet"><img width="48" height="48" alt="Telegram" title="Telegram" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/telegram.svg"/></a>
-    </td>
-    <td>
-      <a href="https://x.com/sniffnet"><img width="48" height="48" alt="Twitter / X" title="Twitter / X" src="https://raw.githubusercontent.com/GyulyVGC/sniffnet/main/resources/repository/badges/x.svg"/></a>
-    </td>
-  </tr>
-</table>
+- **连接**：按单向连接统计。最近 60 秒内出现过就保留，再次出现会重新计时。静止的连线表示这一秒没有流量。
+- **速率**：实时采集收到首个数据包后，后端每秒汇总一次接收和发送字节数。速率不是最近一分钟的平均值。
+- **位置**：本机默认为示意点，可手动选择地区。远端位置由本地 IP 数据库估算，弧线不代表实际路由。局域网和无法定位的连接仍可在列表查看。
+- **离线文件**：按抓包时间计算窗口，导入完成后停在文件末尾。PCAP 不提供本机应用名称，Sniffnet 可能会发起反向 DNS 查询来显示主机名。
 
-You can also reach us by email at `info@sniffnet.app`.
+## 许可与数据来源
+
+感谢 [Sniffnet 贡献者](CONTRIBUTORS.md)。代码沿用上游的 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 双许可证。地图底图与地区标注使用 [Natural Earth](https://www.naturalearthdata.com/) 数据。本产品包含由 [MaxMind](https://www.maxmind.com/) 提供的 GeoLite2 IP 地理位置和 ASN 数据。
