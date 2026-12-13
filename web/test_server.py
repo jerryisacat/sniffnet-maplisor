@@ -9,6 +9,18 @@ from aiohttp.test_utils import AioHTTPTestCase
 import server
 
 
+class Cities(unittest.TestCase):
+    def test_city_resolution(self):
+        record = {"country": {"iso_code": "CN"}, "city": {"names": {"en": "Shanghai"}},
+                  "location": {"longitude": 121.47, "latitude": 31.23}}
+        city = server.city_record(record)
+        self.assertEqual(city["coords"], [121.47, 31.23])
+        self.assertEqual(city["country"], "CN")
+        self.assertIsNone(server.city_record({"country": record["country"]}))
+        self.assertIsNone(server.city_record(record | {"location": {"longitude": 300, "latitude": 1}}))
+        self.assertIsNone(server.city_record(None))
+
+
 class Dashboard(AioHTTPTestCase):
     async def get_application(self):
         self.temp = tempfile.TemporaryDirectory()

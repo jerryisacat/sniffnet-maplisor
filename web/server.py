@@ -3,7 +3,9 @@ import argparse
 import base64
 import asyncio
 import contextlib
+import hashlib
 import hmac
+from functools import lru_cache
 import ipaddress
 import json
 import logging
@@ -90,9 +92,56 @@ def read_sockets():
         return ""
 
 
+def city_record(record):
+    """Only plot cities with a name, country and valid coordinates."""
+    try:
+        country = record["country"]["iso_code"]
+        names = record["city"]["names"]
+        name = (names.get("zh-CN") or names.get("en") or "").strip()
+        lon, lat = (float(record["location"][k]) for k in ("longitude", "latitude"))
+        if (name and re.fullmatch("[A-Z]{2}", country) and
+                -180 <= lon <= 180 and -90 <= lat <= 90):
+            return {"country": country, "name": name[:90], "coords": [lon, lat]}
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        pass
+    return None
+
+
+class Cities:
+    def __init__(self, path):
+        import maxminddb  # Optional: country-only installations need no extra dependency.
+        self.reader = maxminddb.open_database(str(path))
+
+    @lru_cache(maxsize=8192)
+    def lookup(self, address):
+        try:
+            if not ipaddress.ip_address(address).is_global:
+                return None
+            city = city_record(self.reader.get(address))
+        except (ValueError, OSError):
+            return None
+        if not city:
+            return None
+        digest = hashlib.sha256(json.dumps(city).encode()).hexdigest()[:16]
+        return city["country"] + "_" + digest, city
+
+    def enrich(self, data):
+        points = {}
+        for flow in data.get("flows", []):
+            if flow.get("region") == "local":
+                continue
+            result = self.lookup(flow.get("ip", ""))
+            if result:
+                key, city = result
+                points[key] = city
+                flow["cityKey"] = key
+        data["cities"] = points
+
+
 class Frames:
     """Share one lookup per capture frame, even with multiple browsers."""
-    def __init__(self, path):
+    def __init__(self, path, cities=None):
+        self.cities = cities
         self.path = path
         self.lock = asyncio.Lock()
         self.stamp = None
@@ -116,6 +165,8 @@ class Frames:
                 self.previous = attribute(data, text, self.previous)
             else:
                 self.previous.clear()
+            if self.cities:
+                await asyncio.to_thread(self.cities.enrich, data)
             self.stamp, self.data = stamp, data
             return data
 
@@ -146,7 +197,7 @@ def document():
     return f"{template}<style>{css}</style><script>{js}</script></body></html>"
 
 
-def application(frame, password, locate):
+def application(frame, password, locate, city_db=None):
     if len(password) < 16:
         raise ValueError("Use at least 16 characters for the dashboard password")
     expected = b"Basic " + base64.b64encode(b"maplisor:" + password.encode("ascii"))
@@ -197,7 +248,7 @@ def application(frame, password, locate):
         return web.json_response({"snapshot": data, "origin": origin})
 
     app = web.Application(middlewares=[guard])
-    frames = Frames(frame)
+    frames = Frames(frame, Cities(city_db) if city_db else None)
     app.cleanup_ctx.append(frames.monitor)
     if locate:
         app.cleanup_ctx.append(lifespan)
@@ -213,5 +264,6 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=6080)
     parser.add_argument("--locate", action="store_true", help="Look up server IP via ipinfo.io")
     args = parser.parse_args()
-    app = application(args.web_dir / "snapshot.json", args.password_file.read_text().strip(), args.locate)
+    app = application(args.web_dir / "snapshot.json", args.password_file.read_text().strip(), args.locate,
+                      os.environ.get("MAPLISOR_CITY_DB"))
     web.run_app(app, host="127.0.0.1", port=args.port, access_log=None)

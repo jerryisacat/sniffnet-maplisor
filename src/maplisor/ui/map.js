@@ -126,12 +126,12 @@ function buildMap(){const canvas=get('map');if(!canvas)return;
  const groups=groupBy(rows,'region');
  let index=0;
  for(const [city,group] of groups){
-  if(!regions[city])continue;
-  const [lon,lat]=regions[city];
+  if(!pointFor(city))continue;
+  const [lon,lat]=pointFor(city);
   const side=lon<0?'west':'east';
   const target=projection(lon,lat);if(target[2]<=0)continue;
   const color=primaryIncoming(group)?downColor:upColor;
-  if(city===(state.origin||window.liveView?.origin?.country)){target[0]+=Math.min(width*.08,70);target[1]-=30}
+  if(Math.hypot(target[0]-origin[0],target[1]-origin[1])<12){target[0]+=Math.min(width*.08,70);target[1]-=30}
   if(origin[2]>0)addRoute(context,origin,target,city,group,index++);
   nodes.push({city,point:target,color,side,group});
  }
@@ -139,7 +139,7 @@ function buildMap(){const canvas=get('map');if(!canvas)return;
  const labels=[];const zones=[];
  for(const node of [...nodes].reverse()){
   const {city,point,color,side,base,group}=node;mark(context,node);
-  const label=base?baseName():cityName(city);
+  const label=base?baseName():escapeHtml(cityName(city));
   const span=label.length*(width<830?11:13)+(base?30:2);
   const [across,level]=point;
   const offsets={west:[-29-span/2,0],east:[29+span/2,0],south:[0,27],north:[0,-27],base:[0,35]};
@@ -209,7 +209,7 @@ function mapPanel(){return `<section class="stage">
  <div class="metrics" id="metrics">${metrics(flows)}</div>
  ${state.filter?`<button class="focus-tag map-focus" onclick="go('home')" aria-label="清除地图应用筛选">地图 · <span class="truncate">${escapeHtml(state.filter)}</span>${icon('close',14)}</button>`:''}
  <div class="between mapfoot"><div class="float">${[['all','主要流向'],['down','接收'],['up','发送']].map(([key,label])=>`<button class="${state.mode===key?'selected':''}" onclick="chooseMode('${key}',this)">${key==='all'?'':`<span class="${key==='down'?'mint':'amber'}">${icon(key,15)}</span>`}${label}</button>`).join('')}</div>
- <div class="cluster"><span class="attribution">近 60 秒 · 国家 / 地区估算</span><div class="float map-tools">
+ <div class="cluster"><span class="attribution">近 60 秒 · ${snapshot?.cities?'城市 / 地区估算 · <a href="https://db-ip.com" target="_blank" rel="noreferrer" style="color:inherit">DB-IP</a>':'国家 / 地区估算'}</span><div class="float map-tools">
  ${action(state.globe?'map':'atlas',state.globe?'切换平面':'切换地球','chooseGlobe(!state.globe)')}
  ${action('minus','缩小','zoomBy(.8)')}${action('plus','放大','zoomBy(1.25)')}${action('locate','复位地图','resetMap()')}
  </div></div></div>

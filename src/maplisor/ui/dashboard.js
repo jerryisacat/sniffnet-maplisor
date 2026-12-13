@@ -23,7 +23,25 @@ function escapeHtml(value) {
 }
 
 function privateText(value) { return state.privacy?'••••••':escapeHtml(value) }
+// DB-IP Lite generally supplies English names. Prefer native zh-CN when available.
+const cityLabels=new Map(Object.entries({
+  CN:{Shanghai:'上海',Hangzhou:'杭州',Beijing:'北京',Tianjin:'天津',Guangzhou:'广州',Shenzhen:'深圳',Chengdu:'成都',Wuhan:'武汉',Nanjing:'南京',Chongqing:'重庆',Suzhou:'苏州',Qingdao:'青岛',Xiamen:'厦门',Fuzhou:'福州',Changsha:'长沙',Ningbo:'宁波'},
+  US:{'Mountain View':'山景城',Newark:'纽瓦克','New York':'纽约','Los Angeles':'洛杉矶',Chicago:'芝加哥',Dallas:'达拉斯',Seattle:'西雅图','San Jose':'圣何塞','San Francisco':'旧金山',Miami:'迈阿密',Ashburn:'阿什本','Santa Clara':'圣克拉拉',Denver:'丹佛','Washington D.C.':'华盛顿特区'},
+  JP:{Tokyo:'东京','Shibuya City':'东京涩谷区',Osaka:'大阪'},SG:{Singapore:'新加坡'},HK:{'Hong Kong':'香港'},
+  DE:{'Frankfurt am Main':'法兰克福',Nuremberg:'纽伦堡'},CA:{Toronto:'多伦多',Montreal:'蒙特利尔'},
+  IN:{Mumbai:'孟买'},GB:{London:'伦敦'},AU:{Sydney:'悉尼'},FR:{Paris:'巴黎'},AE:{Dubai:'迪拜'},NL:{Amsterdam:'阿姆斯特丹'}
+}));
+let cityPoints=new Map();
+function setCities(points){cityPoints=new Map(Object.entries(points||{}))}
+function pointFor(key){return cityPoints.get(key)?.coords||regions[key]}
 function cityName(code) {
+  const point=cityPoints.get(code);
+  if(point){
+    const country=regionNames.of(point.country);
+    const labels=cityLabels.get(point.country);
+    const name=labels && Object.hasOwn(labels,point.name)?labels[point.name]:point.name;
+    return name===country?country:`${country} · ${name}`;
+  }
   if (code==='local') return '局域网';
   return /^[A-Z]{2}$/.test(code)?regionNames.of(code):'未知位置';
 }
@@ -102,7 +120,7 @@ function inspectCity(code) {
   const left=nodes.find(node=>node.city===code)?.point[0]>width*.55;
   if(!rows.length)state.city='';
   panel.innerHTML=state.city?`<section class="inspector ${left?'west-panel':''}">
-    <div class="between"><h2>${cityName(code)}</h2>${action('close','关闭地区面板',"inspectCity('')")}</div>
+    <div class="between"><h2>${escapeHtml(cityName(code))}</h2>${action('close','关闭地区面板',"inspectCity('')")}</div>
     <div class="dim small">近 60 秒 · ${rows.length} 条连接</div>
     <div class="between place-total"><span>↙ ${speed(sum(rows,'down'),'down')}</span><span>↗ ${speed(sum(rows,'up'),'up')}</span></div>
     ${ranking(rows)}<button class="btn" onclick="go('connections',state.filter,state.city)">查看连接 ${icon('right',14)}</button></section>`:'';
@@ -115,9 +133,9 @@ function appDetail() {
   if(!state.app) return '<div class="empty">最近 60 秒暂无应用流量</div>';
   const groups=groupBy(rows,'domain');
   const hosts=[...groups].map(([domain,group])=>`<button class="hosts" data-host="${escapeHtml(domain)}">
-    <span>${privateText(domain)}</span><span>${cityName(group[0].region)}</span><span>${group.length}</span>
+    <span>${privateText(domain)}</span><span>${escapeHtml(cityName(group[0].region))}</span><span>${group.length}</span>
     ${speed(sum(group,'down'),'down')}${speed(sum(group,'up'),'up')}${icon('right',14)}</button>`).join('');
-  const located=rows.some(row=>regions[row.region]);
+  const located=rows.some(row=>pointFor(row.region));
   return `<div class="applications"><section class="app-list"><h2 class="flex">应用 <span class="count">${apps.length}</span></h2>${list}</section>
     <section class="app-detail"><div class="between"><div class="cluster">${badge(state.app,true)}<div><h2>${escapeHtml(state.app)}</h2>
     <div class="dim small">${rows.length} 条连接 · ${groups.size} 个主机</div></div></div>
@@ -170,7 +188,7 @@ function filterOptions(key,field,label) {
   const select=get(key);
   const values=new Set(flows.map(row=>row[field]));
   if(state[key])values.add(state[key]);
-  const options=[...values].sort();
+  const options=[...values].sort(key==='city'?(a,b)=>cityName(a).localeCompare(cityName(b),'zh-CN'):undefined);
   const identity=JSON.stringify(options);
   if(select.dataset.options!==identity){
     select.replaceChildren(new Option(label,''),...options.map(value=>new Option(key==='city'?cityName(value):value,value)));
@@ -211,7 +229,7 @@ function refreshTable(reset=false) {
     ${speed(row.down,'down')}${speed(row.up,'up')}${icon('right',14)}</button>`).join(''):'';
   table.innerHTML=groupedRows?groupedHeader+groupedRows:`<div class="table-line heads"><span>应用</span><span>主机名</span><span>远端地址</span><span>位置</span><span>协议</span><span>服务</span>${sortable('down','接收')}${sortable('up','发送')}<span></span></div>`+
     (displayed.length?displayed.map((row,index)=>`<button class="table-line" onclick="showFlow(${index})"><span class="flex truncate">${badge(row.app)}${escapeHtml(row.app)}</span>
-    <span class="truncate">${privateText(row.domain)}</span><span class="mono truncate">${address(row.ip,row.port)}</span><span class="truncate">${cityName(row.region)}</span>
+    <span class="truncate">${privateText(row.domain)}</span><span class="mono truncate">${address(row.ip,row.port)}</span><span class="truncate">${escapeHtml(cityName(row.region))}</span>
     <span class="dim">${escapeHtml(row.protocol)}</span><span class="dim truncate">${escapeHtml(row.service)}</span>${speed(row.down,'down')}${speed(row.up,'up')}${icon('right',14)}</button>`).join(''):
     '<div class="empty">最近 60 秒没有符合条件的连接<button class="btn" onclick="go(\'connections\')">清空筛选</button></div>');
   table.scrollTop=scroll;
@@ -235,12 +253,12 @@ function showFlow(index) {
   const row=displayed[index];
   drawer('连接快照',`<div class="cluster head-row">${badge(row.app,true)}<h3>${escapeHtml(row.app)}</h3></div>
     <div class="endpoint"><div class="flex">${icon('monitor')}本机 <span class="mono dim">${address(row.local,row.source)}</span></div>
-    <span class="arrow">${row.incoming?'↑ 接收':'↓ 发送'}</span><div class="flex">${icon('pin')}${cityName(row.region)} <span class="mono dim">${address(row.ip,row.port)}</span></div></div>
+    <span class="arrow">${row.incoming?'↑ 接收':'↓ 发送'}</span><div class="flex">${icon('pin')}${escapeHtml(cityName(row.region))} <span class="mono dim">${address(row.ip,row.port)}</span></div></div>
     ${item('应用依据',row.attribution==='systemd'?'系统服务 · 套接字归属':row.app==='未识别应用'?'未匹配到进程或服务':snapshot.offline?'离线文件':row.app==='其他流量'?'非应用流量':'采集进程')}
     ${item('服务商分组',escapeHtml(row.network))}${item('远端网络（主机名推断）',escapeHtml(remoteNetwork(row)))}
     ${item('主机名',privateText(row.domain))}${item('协议 / 服务',escapeHtml(row.protocol+' · '+row.service))}${item('最后活动',row.age?`${row.age} 秒前`:'本秒')}
     ${item('接收速率',speed(row.down,'down'))}${item('发送速率',speed(row.up,'up'))}
-    <div class="cluster"><button class="btn" data-app="${escapeHtml(row.app)}">应用详情</button>${regions[row.region]?`<button class="btn" id="locate-flow">${icon('atlas',16)}在首页地图查看</button>`:''}</div>`);
+    <div class="cluster"><button class="btn" data-app="${escapeHtml(row.app)}">应用详情</button>${pointFor(row.region)?`<button class="btn" id="locate-flow">${icon('atlas',16)}在首页地图查看</button>`:''}</div>`);
   if(get('locate-flow'))get('locate-flow').onclick=()=>go('home',row.app,row.region);
 }
 function toggleSetting(key,button) {
@@ -257,7 +275,7 @@ function showInfo(type) {
   }else if(type==='location' && window.liveView){
     const origin=window.liveView.origin;
     const info=origin?`${privateText(origin.ip)} · ${escapeHtml(origin.city)} · ${cityName(origin.country)}`:'未定位';
-    drawer('数据源与位置',`${item('数据源',privateText(snapshot.source))}${item('服务器出口',info)}${item('本机位置',locationSelect('position'))}<p>自动位置按服务器公网 IP 估算，不是浏览器的位置。连线并非实际路由。暂停仅影响本页显示。</p>`);
+    drawer('数据源与位置',`${item('数据源',privateText(snapshot.source))}${item('服务器出口',info)}${item('本机位置',locationSelect('position'))}<p>自动位置按服务器公网 IP 估算，不是浏览器的位置。连线并非实际路由。暂停仅影响本页显示。${snapshot.cities?'远端城市为 IP 估算，缺失时按国家或地区显示。<br><a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a>':''}</p>`);
   }else if(type==='location'){
     drawer('数据源与位置',`${item('数据源',privateText(snapshot.source))}${item('本机位置',locationSelect('position'))}<p>本机默认为示意点，可手动选择地区。远端使用本地 IP 数据库估算，弧线不代表实际路由。</p><button class="btn" onclick="send('stop')">停止并切换数据源</button>`);
   }else drawer('关于 Maplisor',`<div class="article"><p>速率按每秒流量统计。每条单向连接自最后一次出现起保留 60 秒。静止的线表示本秒没有流量。</p><p>本地和未知位置的连接仍计入列表。隐藏地址只遮挡文字，不改变地图位置。</p><p>文件视图显示抓包末尾的 60 秒，速率取最后一个采集秒。文件不包含应用名称。</p><div class="mono">Map · Natural Earth<br>Network · Sniffnet<br>IP geolocation by MaxMind</div></div>`);
@@ -314,7 +332,7 @@ function refresh(update=true) {
 function refreshMapDetails() {
   if(state.city)inspectCity(state.city);
   const hint=get('map-hint');
-  hint.textContent=mapData().some(row=>regions[row.region])?'':!snapshot.second?'等待首个数据包…':'近 60 秒暂无可定位的连接';
+  hint.textContent=mapData().some(row=>pointFor(row.region))?'':!snapshot.second?'等待首个数据包…':'近 60 秒暂无可定位的连接';
 }
 function chooseSource({adapters,preferred,error}) {
   cancelAnimationFrame(frame);closeDrawer();snapshot=null;flows=[];apps=[];displayed=[];rates.clear();
@@ -334,7 +352,8 @@ window.receive=(event,data)=>{
   if(event==='start'){rates.clear();state.app=''}
   const pauseChanged=state.paused!==data.paused||state.finished!==data.finished;
   snapshot=data;state.paused=data.paused;state.finished=data.finished;
-  flows=data.flows.map(row=>({...row,network:serviceGroup(row),host:hostname(row),down:row.incoming?row.bytes:0,up:row.incoming?0:row.bytes}));
+  setCities(data.cities);
+  flows=data.flows.map(row=>({...row,region:cityPoints.has(row.cityKey)?row.cityKey:row.region,network:serviceGroup(row),host:hostname(row),down:row.incoming?row.bytes:0,up:row.incoming?0:row.bytes}));
   apps=appGroups(flows);recordRates(data);
   if(!state.app)state.app=apps[0]?.app||'';
   if(event==='start')go('home');else refresh();

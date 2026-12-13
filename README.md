@@ -2,6 +2,8 @@
 
 ## Linux 原生 Web 监测（可选）
 
+远端城市定位（可选）：安装 Python `maxminddb`，为 Web 服务设置 `MAPLISOR_CITY_DB=/path/to/DBIP-City.mmdb` 并重启。仅需 Web 用户可读的本地 City MMDB；数据库不随源码分发。[DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) 需按许可署名。按城市查询时使用同一条城市库记录的国家和坐标，缺少城市时回退至原地区。地图和连接筛选区分城市，国家计数仍按国家去重。IP 地理位置为近似值，可能是 CDN、代理或隧道的节点，不代表真实物理路径。
+
 Web 版不启动 GTK、WebKit 或远程桌面；仍需下文列出的编译依赖。网页复用 `src/maplisor/ui`，浏览器本地绘图，每秒取一次当前快照。桌面入口不变。构建后分别运行：
 
 ```sh

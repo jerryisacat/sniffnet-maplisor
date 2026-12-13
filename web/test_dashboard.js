@@ -12,6 +12,15 @@ const run = code=>vm.runInContext(code,context);
 run(fs.readFileSync(ui+'map.js','utf8').split('function mapPanel(').pop().replace(/^/, 'function mapPanel('));
 run(fs.readFileSync(ui+'dashboard.js','utf8'));
 
+test('two cities in one country have distinct points, with country fallback',()=>{
+  run(`setCities({CN_1:{country:'CN',name:'Shanghai',coords:[121.47,31.23]},CN_2:{country:'CN',name:'Hangzhou',coords:[120,30]}})`);
+  assert.equal(run("cityName('CN_1')"),'中国 · 上海');
+  assert.equal(run("cityName('CN_2')"),'中国 · 杭州');
+  assert.equal(run("cityName('CN')"),'中国');
+  assert.equal(run("pointFor('CN_1')[0]"),121.47);
+  run('setCities({})');
+});
+
 test('only the overview has a map, including app focus',()=>{
   assert.equal(run('Object.keys(pages).join()'),'home,apps,connections');
   assert.match(run('mapPanel()'),/id="map"/);
