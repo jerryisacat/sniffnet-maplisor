@@ -9,6 +9,7 @@ on:
 jobs:
 
   build:
+    if: github.repository == 'GyulyVGC/sniffnet'
     runs-on: ${{ matrix.os }}-latest
     strategy:
       fail-fast: true

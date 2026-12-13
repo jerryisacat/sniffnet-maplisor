@@ -5,6 +5,7 @@ on:
 
 jobs:
   docker:
+    if: github.repository == 'GyulyVGC/sniffnet'
     name: Docker Build
     runs-on: ubuntu-latest
     permissions:

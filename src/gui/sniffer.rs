@@ -1179,20 +1179,7 @@ impl Sniffer {
                     ));
                 }
 
-                return Task::run(rx, |backend_msg| match backend_msg {
-                    BackendTrafficMessage::TickRun(cap_id, msg, host_msg, no_more_packets) => {
-                        Message::TickRun(cap_id, msg, host_msg, no_more_packets)
-                    }
-                    BackendTrafficMessage::PendingHosts(cap_id, host_msg) => {
-                        Message::PendingHosts(cap_id, host_msg)
-                    }
-                    BackendTrafficMessage::OfflineGap(cap_id, gap) => {
-                        Message::OfflineGap(cap_id, gap)
-                    }
-                    BackendTrafficMessage::IpfixUndecodable(cap_id) => {
-                        Message::IpfixUndecodable(cap_id)
-                    }
-                });
+                return Task::run(rx, Message::from);
             }
         }
         Task::none()

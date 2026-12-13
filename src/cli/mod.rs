@@ -17,6 +17,18 @@ pub(crate) struct Args {
     /// Start sniffing packets from the supplied network adapter
     #[arg(short, long, value_name = "NAME", default_missing_value = CONF.device.device_name.as_str(), num_args = 0..=1)]
     adapter: Option<String>,
+    #[cfg(target_os = "macos")]
+    #[arg(long, help = "Open the Maplisor desktop dashboard")]
+    pub maplisor: bool,
+    #[cfg(target_os = "macos")]
+    #[arg(
+        long,
+        help = "Open a capture file in Maplisor",
+        requires = "maplisor",
+        conflicts_with = "adapter",
+        value_name = "FILE"
+    )]
+    pub pcap: Option<String>,
     /// Print the path to the configuration file
     #[arg(short, long, exclusive = true)]
     config_path: bool,
@@ -30,6 +42,11 @@ pub(crate) struct Args {
 }
 
 impl Args {
+    #[cfg(target_os = "macos")]
+    pub fn adapter(&self) -> Option<&str> {
+        self.adapter.as_deref()
+    }
+
     /// Handle and return CLI arguments
     #[allow(clippy::print_stdout, clippy::print_stderr)]
     pub fn handle() -> Self {

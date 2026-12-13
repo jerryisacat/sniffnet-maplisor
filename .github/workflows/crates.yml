@@ -5,6 +5,7 @@ on:
 
 jobs:
   crates:
+    if: github.repository == 'GyulyVGC/sniffnet'
     runs-on: macos-latest
     permissions:
       contents: read
