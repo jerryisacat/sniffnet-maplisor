@@ -54,3 +54,16 @@ test('aggregate after filtering, count directions and group by exact hostname or
   assert.equal(run(`JSON.stringify(clusters(flows.slice(0,2),'network')[0])`),
                JSON.stringify({label:'Google',count:2,down:5,up:9}));
 });
+
+test('city shares use mapped traffic and respect direction, app, privacy and idle rows',()=>{
+  run(`setCities({a:{coords:[0,1]},b:{coords:[1,1]}});globalThis.regions={};
+       flows=[['a','one','host',30,0],['a','two','host',0,10],['b','one','else',10,0],['local','one','private',50,0]]
+        .map(([region,app,host,down,up])=>({region,app,host,down,up,incoming:down>0}))`);
+  assert.equal(run(`cityStats('a').share`),'80.0%');
+  assert.equal(run(`cityStats('a').groups[0].share`),'75.0%');
+  assert.equal(run(`state.cityTab='host';cityStats('a').groups.length`),1);
+  assert.equal(run(`state.privacy=true;cityStats('a').groups[0].label`),'one');
+  assert.equal(run(`state.mode='down';cityStats('a').share`),'75.0%');
+  assert.equal(run(`state.mode='all';state.filter='two';cityStats('a').share`),'100.0%');
+  assert.equal(run(`flows.forEach(r=>{r.down=r.up=0});cityStats('a').groups[0].share`),'—');
+});

@@ -1,7 +1,7 @@
 const pages = {home:'网络总览',apps:'应用详情',connections:'连接列表'};
 const downColor='#5ae6cc', upColor='#ffae6c';
 const state = {
-  page:'home', app:'', filter:'', city:'', origin:'', mode:'all', globe:false,
+  page:'home', cityTab:'app', app:'', filter:'', city:'', origin:'', mode:'all', globe:false,
   zoom:1,panX:0,panY:0,longitude:162,latitude:20,paused:false,finished:false,
   privacy:false,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
   labels:true,range:60,group:'network',drill:'',query:'',protocol:'',sort:'total',asc:false,offset:0
@@ -111,19 +111,57 @@ function overview() {
     <section class="panel"><div class="between panel-title"><div class="flex"><h2>活跃应用</h2><span class="count" id="app-count"></span></div>
     <button class="link" onclick="go('apps')">查看全部 ${icon('right',14)}</button></div><div id="ranking"></div></section></div></div>`;
 }
+function cityStats(code){
+  const mapped=mapData().filter(row=>pointFor(row.region));
+  const rows=mapped.filter(row=>row.region===code);
+  const bytes=list=>list.reduce((n,row)=>n+volume(row),0);
+  const percent=(part,total)=>total?`${(100*part/total).toFixed(1)}%`:'—';
+  const total=bytes(rows),field=state.privacy?'app':state.cityTab;
+  const groups=clusters(rows,field).sort((a,b)=>volume(b)-volume(a)||a.label.localeCompare(b.label));
+  for(const item of groups)item.share=percent(volume(item),total);
+  return {rows,field,groups,total,share:percent(total,bytes(mapped))};
+}
+function cityTab(field){
+  state.cityTab=field;
+  get('city-list').scrollTop=0;
+  inspectCity(state.city);
+}
+function cityConnections(button){
+  const key=button?.dataset.key;
+  const host=key&&state.cityTab==='host'&&!state.privacy;
+  go('connections',host||!key?state.filter:key,state.city,'',state.mode,host?key:'');
+}
 function inspectCity(code) {
-  state.city=code;
-  hover='';
   const panel=get('inspector');
   if(!panel)return;
-  const rows=mapData().filter(row=>row.region===code);
+  hover='';
+  if(code!==state.city||state.privacy)state.cityTab='app';
+  const {rows,groups,share,total,field}=cityStats(code);
+  state.city=rows.length?code:'';
+  if(!state.city){panel.replaceChildren();paintMap();return}
   const left=nodes.find(node=>node.city===code)?.point[0]>width*.55;
-  if(!rows.length)state.city='';
-  panel.innerHTML=state.city?`<section class="inspector ${left?'west-panel':''}">
-    <div class="between"><h2>${escapeHtml(cityName(code))}</h2>${action('close','关闭地区面板',"inspectCity('')")}</div>
-    <div class="dim small">近 60 秒 · ${rows.length} 条连接</div>
-    <div class="between place-total"><span>↙ ${speed(sum(rows,'down'),'down')}</span><span>↗ ${speed(sum(rows,'up'),'up')}</span></div>
-    ${ranking(rows)}<button class="btn" onclick="go('connections',state.filter,state.city)">查看连接 ${icon('right',14)}</button></section>`:'';
+  if(!panel.firstChild||panel.dataset.city!==code){
+    panel.dataset.city=code;
+    panel.innerHTML=`<section class="inspector city-card ${left?'west-panel':''}">
+      <div class="between"><h2 class="truncate">${escapeHtml(cityName(code))}</h2>${action('close','关闭地区面板',"inspectCity('')")}</div>
+      <div class="between small" id="city-total"></div>
+      <div class="between city-tabs"><div class="flex"><button onclick="cityTab('app')">应用</button><button onclick="cityTab('host')">主机</button></div><span class="dim small">实时速率 · 区内占比</span></div>
+      <div id="city-list"></div>
+      <button class="btn" id="city-all" onclick="cityConnections()"></button></section>`;
+  }
+  get('city-total').innerHTML=`<span>占地图流量 <b>${share}</b></span><span>↓ ${speed(sum(rows,'down'),'down')}　↑ ${speed(sum(rows,'up'),'up')}</span>`;
+  const [appTab,hostTab]=panel.querySelectorAll('.city-tabs button');
+  appTab.setAttribute('aria-pressed',field==='app');hostTab.setAttribute('aria-pressed',field==='host');
+  hostTab.disabled=state.privacy;hostTab.title=state.privacy?'隐藏地址时不可用':'按主机名或 IP 查看';
+  const list=get('city-list'),scroll=list.scrollTop;
+  list.innerHTML=groups.map(item=>{
+    const name=escapeHtml(item.label);
+    return `<button class="city-row" data-key="${name}" onclick="cityConnections(this)">
+      <span class="truncate" title="${name}">${name}</span><span>${rate(volume(item))}</span><b>${item.share}</b>
+      <i style="width:${total?100*volume(item)/total:0}%"></i></button>`;
+  }).join('');
+  list.scrollTop=scroll;
+  get('city-all').textContent=`查看近 60 秒连接 · ${rows.length} 条 ›`;
   paintMap();
 }
 function appDetail() {
@@ -205,6 +243,7 @@ function refreshTable(reset=false) {
   const query=state.query.toLowerCase().trim();
   const rows=flows.filter(row=>{
     if(state.filter&&row.app!==state.filter||state.city&&row.region!==state.city||state.protocol&&row.protocol!==state.protocol)return false;
+    if(state.mode!=='all'&&row.incoming!==(state.mode==='down'))return false;
     if(state.drill&&row[state.group]!==state.drill)return false;
     return [row.app,row.network,row.service,row.protocol,cityName(row.region),row.port,...(state.privacy?[]:[row.ip,row.source,row.domain])].join(' ').toLowerCase().includes(query);
   });
@@ -215,6 +254,8 @@ function refreshTable(reset=false) {
   get('group-info').innerHTML=state.drill?
     `<button class="link" onclick="refine('drill','')">${icon('left',14)}全部分组</button><span class="truncate">${escapeHtml(state.drill)}</span>`:
     (tips[state.group]||'逐条显示单向连接');
+  if(state.mode!=='all')get('group-info').insertAdjacentHTML('afterbegin',
+    `<button class="link" onclick="refine('mode','all')">仅${state.mode==='down'?'接收':'发送'} ×</button>`);
   const score=row=>state.sort==='total'?volume(row):row[state.sort];
   list.sort((first,second)=>(score(first)-score(second))*(state.asc?1:-1)||
     (grouping?first.label.localeCompare(second.label):first.ip.localeCompare(second.ip)||first.source-second.source));
@@ -296,10 +337,10 @@ function togglePrivacy(){
   if(state.privacy&&state.group==='host'){state.group='network';state.drill=''}
   render();
 }
-function go(page,filter='',city='',query='') {
+function go(page,filter='',city='',query='',mode='all',host='') {
   if(!snapshot)return;
   closeDrawer();
-  Object.assign(state,{page,filter,city,query,group:filter||city||query?'':'network',drill:'',protocol:'',sort:'total',asc:false,offset:0,mode:'all',globe:false,zoom:1,panX:0,panY:0,longitude:162,latitude:20});
+  Object.assign(state,{page,filter,city,query,group:host?'host':filter||city||query?'':'network',drill:host,protocol:'',sort:'total',asc:false,offset:0,mode,globe:false,zoom:1,panX:0,panY:0,longitude:162,latitude:20});
   const coords=baseCoords();
   if(coords)[state.longitude,state.latitude]=coords;
   get('page').scrollTop=0;

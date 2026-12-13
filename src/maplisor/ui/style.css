@@ -41,3 +41,16 @@ button.group-line:hover,button.group-line:focus-visible{background:#132235}
   .group-line.heads button{gap:1px;font-size:11px}.group-line.heads svg{width:10px}
   .connections .footer{flex-wrap:wrap;gap:4px}
 }
+.inspector.city-card{top:12px;bottom:12px;right:12px;z-index:6;max-height:420px;width:368px;max-width:calc(100% - 24px);display:flex;flex-direction:column;padding:12px 16px;overflow:hidden}
+.city-card.west-panel{left:12px;right:auto}
+.city-card h2{font-size:17px}
+#city-total{padding:8px 0 12px;border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap}
+#city-total b,.city-row b{color:var(--mint);font-variant-numeric:tabular-nums}
+.city-tabs{padding:8px 0}.city-tabs button{border-radius:6px;padding:6px 12px;color:var(--dim);font-size:12px}
+.city-tabs button[aria-pressed=true]{color:var(--mint);background:#143539}
+#city-list{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain}
+.city-row{display:grid;grid-template-columns:minmax(0,1fr) auto 52px;align-items:center;gap:9px;width:100%;font-size:12px;position:relative;text-align:right;padding:11px 4px;border-bottom:1px solid var(--line);border-radius:0}
+.city-row span:first-child{text-align:left}.city-row:hover,.city-row:focus-visible{background:#203445}
+.city-row i{position:absolute;bottom:0;left:0;height:2px;background:var(--mint);opacity:.65}
+#city-all{margin-top:8px;flex-shrink:0;padding:7px}
+@media(max-width:610px){.inspector.city-card{padding:8px 12px;top:5px;bottom:5px}.city-row,#city-total{font-size:11px}.city-tabs{padding:4px 0}#city-total{padding:4px 0}}
